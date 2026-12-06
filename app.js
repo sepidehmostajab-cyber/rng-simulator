@@ -108,11 +108,11 @@ function confStep(){
 function shake(){ if(!S.settings.shake||S.settings.reduce) return; document.body.classList.remove("shake"); void document.body.offsetWidth; document.body.classList.add("shake"); setTimeout(()=>document.body.classList.remove("shake"),1600); }
 
 /* ---------- navigation ---------- */
-const VIEWS=[["spin","Spin"],["machines","Machines"],["inventory","Inventory"],["trade","Trade"],["friends","Friends"],["collection","Collection"],["rebirth","Rebirth"],["daily","Daily Rewards"],["leaderboards","Leaderboards"],["achievements","Achievements"],["profile","Profile"],["settings","Settings"]];
+const VIEWS=[["spin","Spin"],["machines","Machines"],["inventory","Inventory"],["trade","Trade"],["friends","Friends"],["collection","Collection"],["rebirth","Rebirth"],["daily","Daily Rewards"],["leaderboards","Leaderboards"],["achievements","Achievements"],["profile","Profile"],["settings","Settings"],["updates","Updates"]];
 let view="spin";
 function renderNav(){
   const dailyReady=S&&G.dailyState(S,new Date(net.serverNowSync())).canClaim, rbReady=S&&S.money>=G.rebirthCost(S.rebirths);
-  $("nav").innerHTML=VIEWS.map(([k,n])=>`<button data-v="${k}" aria-current="${k===view}">${n}${(k==="daily"&&dailyReady)||(k==="rebirth"&&rbReady)||(k==="friends"&&friendReqs>0)?'<span class="dot"></span>':""}</button>`).join("");
+  $("nav").innerHTML=VIEWS.map(([k,n])=>`<button data-v="${k}" aria-current="${k===view}">${n}${(k==="daily"&&dailyReady)||(k==="rebirth"&&rbReady)||(k==="friends"&&friendReqs>0)||(k==="updates"&&S&&(S.seenVer||0)<GAME_VERSION)?'<span class="dot"></span>':""}</button>`).join("");
 }
 $("nav").addEventListener("click",e=>{const b=e.target.closest("button[data-v]"); if(b) go(b.dataset.v);});
 function go(v){
@@ -120,7 +120,7 @@ function go(v){
   document.querySelectorAll(".view").forEach(s=>s.hidden=s.id!=="v-"+v);
   renderNav(); renderView(); window.scrollTo({top:0});
 }
-function renderView(){ ({spin:renderSpin,machines:renderMachines,inventory:renderInv,trade:renderTrade,friends:renderFriends,collection:renderColl,rebirth:renderRebirth,daily:renderDaily,leaderboards:renderLB,achievements:renderAch,profile:renderProfile,settings:renderSettings})[view](); }
+function renderView(){ ({spin:renderSpin,machines:renderMachines,inventory:renderInv,trade:renderTrade,friends:renderFriends,collection:renderColl,rebirth:renderRebirth,daily:renderDaily,leaderboards:renderLB,achievements:renderAch,profile:renderProfile,settings:renderSettings,updates:renderUpdates})[view](); }
 
 /* ---------- top bar ---------- */
 let shownMoney=0, moneyRaf=0;
@@ -1083,6 +1083,49 @@ async function inspect(){
     ${inv.slice(0,60).map(x=>`<div class="oitem t${x.it.t}">${art(x.it)}<span><span class="tname">${esc(x.it.name)}</span> x${x.q}</span><span class="v">${fmt(x.it.price*x.q)}</span></div>`).join("")||'<span class="muted">Empty inventory.</span>'}`;
 }
 
+/* ================= UPDATES TAB ================= */
+// When you publish a new version: raise GAME_VERSION, add a line at the top of UPDATES, and set the next UPCOMING.
+const GAME_VERSION=8;
+const UPDATES=[
+  {v:8,date:"Dec 6, 2026",items:[["N","Owner Admin Panel with powers, OWNER tags and worldwide events"],["N","Choose which global announcements you see (Settings → Online)"],["N","This Updates tab!"]]},
+  {v:7,date:"Dec 6, 2026",items:[["N","Auto Spin speed slider, and a rarity popup at 70% speed or faster"]]},
+  {v:6,date:"Dec 6, 2026",items:[["N","The Classic machine is free forever (Common to Epic only)"]]},
+  {v:5,date:"Dec 6, 2026",items:[["B","Loading screen got stuck after an update"]]},
+  {v:4,date:"Dec 6, 2026",items:[["B","Logging in with Google made you lose your game. Now there's one Log in with Google button, plus Restore for old games"]]},
+  {v:3,date:"Dec 6, 2026",items:[["B","The Settings button was cut off in the menu"]]},
+  {v:2,date:"Dec 6, 2026",items:[["N","Online play: trading, friends, leaderboards, global announcements and unique nicknames"]]},
+  {v:1,date:"Dec 6, 2026",items:[["N","RNG Simulator launched: 50 machines, 232 items, inventory, Auto Spin, pity, collection, rebirth, daily rewards and achievements"]]}
+];
+// 18:00 Stockholm time on Dec 7 = 17:00 UTC
+const UPCOMING={v:9,name:"REPORT SYSTEM",desc:"Report players from their profile. Owners get a Report Tab.",at:Date.UTC(2026,11,7,17,0,0),comp:1000};
+function upcomingState(){
+  if(!UPCOMING||GAME_VERSION>=UPCOMING.v) return null;
+  const left=UPCOMING.at-net.serverNowSync();
+  return {left, late:left<=0};
+}
+function checkDelay(){
+  const u=upcomingState(); if(!S||!u||!u.late||BLOCKED) return;
+  S.delayPaid=S.delayPaid||[]; if(S.delayPaid.includes(UPCOMING.v)) return;
+  S.delayPaid.push(UPCOMING.v); S.money+=UPCOMING.comp; S.stats.earned+=UPCOMING.comp;
+  save(); cloudSave(true); renderTop();
+  toast(`<b>Sorry, the owner forgot to publish ${esc(UPCOMING.name)}.</b> Here's ${fmt(UPCOMING.comp)} for your patience!`);
+}
+function cdText(ms){ const s=Math.max(0,Math.floor(ms/1000)), h=Math.floor(s/3600), m=Math.floor(s%3600/60), x=s%60; return String(h).padStart(2,"0")+":"+String(m).padStart(2,"0")+":"+String(x).padStart(2,"0"); }
+function renderUpNext(){
+  const u=upcomingState(), el=$("upNext"); if(!el) return;
+  if(!u){ el.innerHTML=""; return; }
+  const when=new Date(UPCOMING.at).toLocaleString([], {weekday:"long",hour:"2-digit",minute:"2-digit"});
+  el.innerHTML = u.late
+    ? `<div class="upnext late"><div class="muted">Coming soon</div><h2>🔜 ${esc(UPCOMING.name)}</h2><div class="cd">Sorry, the owner forgot to publish. Sadly it's delayed until tomorrow or later.</div><p style="margin:0">Here's <b>${fmt(UPCOMING.comp)}</b> for your patience! ${S&&S.delayPaid&&S.delayPaid.includes(UPCOMING.v)?"(already added to your money ✓)":""}</p></div>`
+    : `<div class="upnext"><div class="muted">Coming soon</div><h2>🔜 ${esc(UPCOMING.name)}</h2><p class="muted" style="margin:4px 0 0">${esc(UPCOMING.desc)}</p><div class="cd">${cdText(u.left)}</div><div class="muted">Arrives ${esc(when)}</div></div>`;
+}
+function renderUpdates(){
+  renderUpNext();
+  $("upLog").innerHTML=UPDATES.map(u=>`<div class="uv"><h3>Update ${u.v}${u.v===GAME_VERSION?' <span class="tagN">NEWEST</span>':""}<small>${esc(u.date)}</small></h3><ul>${u.items.map(([t,x])=>`<li><span class="${t==="B"?"tagB":"tagN"}">${t==="B"?"BUG FIXED":"NEW"}</span>${esc(x)}</li>`).join("")}</ul></div>`).join("");
+  if(S && (S.seenVer||0)<GAME_VERSION){ S.seenVer=GAME_VERSION; save(); renderNav(); }
+}
+setInterval(()=>{ if(!net||!S) return; checkDelay(); if(view==="updates") renderUpNext(); },1000);
+
 /* ---------- startup ---------- */
 (async()=>{
   const cfg=window.FIREBASE_CONFIG;
@@ -1091,7 +1134,7 @@ async function inspect(){
     document.querySelector("#loading .ring").hidden=true; return;
   }
   try{
-    net=await import(MOCK?"./net-mock.js?v=7":"./net-firebase.js?v=7");
+    net=await import(MOCK?"./net-mock.js?v=8":"./net-firebase.js?v=8");
     $("loadMsg").textContent="Signing in…";
     ME=await net.init();
     await net.serverNow().catch(()=>{});

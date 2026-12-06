@@ -58,7 +58,7 @@ textarea{width:100%;font:13px/1.4 ui-monospace,monospace;min-height:90px}
 .money{font-family:"Chakra Petch",sans-serif;font-size:22px;color:#5bff9c;text-shadow:0 0 14px #2bd96b88;white-space:nowrap}
 nav{display:flex;flex-wrap:wrap;gap:4px 2px;padding:0 0 10px}
 @media(max-width:700px){nav{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;-webkit-mask-image:linear-gradient(90deg,#000 85%,transparent)}}
-nav button{flex:none;border:1px solid transparent;background:none;border-radius:10px;padding:8px 8px;font-size:15px;font-weight:800;color:var(--soft);min-height:40px}
+nav button{flex:none;border:1px solid transparent;background:none;border-radius:10px;padding:8px 7px;font-size:14.5px;font-weight:800;color:var(--soft);min-height:40px}
 nav button[aria-current=true]{color:#fff;background:var(--panel2);border-color:var(--line);box-shadow:inset 0 -2px 0 var(--acc)}
 nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--acc2);margin-left:6px;vertical-align:middle;box-shadow:0 0 8px var(--acc2)}
 </style>
@@ -424,6 +424,29 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
   </div>
 </section>
 
+
+<!-- UPDATES -->
+<style>
+.upnext{position:relative;overflow:hidden;border-radius:20px;padding:20px;margin:14px 0 20px;background:linear-gradient(135deg,#2a0f4d,#120a22);border:2px solid var(--acc);box-shadow:0 0 30px color-mix(in srgb,var(--acc) 40%,transparent)}
+.upnext h2{font-size:clamp(22px,3vw,30px)}
+.upnext .cd{font:700 clamp(34px,6vw,56px)/1.1 "Chakra Petch",sans-serif;margin:8px 0;background:linear-gradient(90deg,var(--acc),var(--acc2));-webkit-background-clip:text;background-clip:text;color:transparent;font-variant-numeric:tabular-nums}
+.upnext.late{border-color:#ff4458;background:linear-gradient(135deg,#3a0811,#120a22)}
+.upnext.late .cd{background:none;color:#ff8a96;-webkit-text-fill-color:#ff8a96;font-size:clamp(20px,3vw,28px)}
+.ulog{display:grid;gap:12px}
+.uv{border-radius:16px;padding:14px 16px;background:var(--panel);border:1px solid var(--line)}
+.uv h3{font-size:18px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.uv h3 small{font:600 13px "Nunito Sans",sans-serif;color:var(--soft)}
+.uv ul{margin:8px 0 0;padding:0;list-style:none;display:grid;gap:6px}
+.uv li{font-size:15px}
+.tagN,.tagB{display:inline-block;font:700 11px/1.6 "Chakra Petch",sans-serif;letter-spacing:.06em;padding:0 7px;border-radius:6px;margin-right:6px;vertical-align:1px}
+.tagN{background:#2bd96b;color:#041a0c}.tagB{background:#ffc53d;color:#2a1a00}
+</style>
+<section id="v-updates" class="view" hidden>
+  <h1 style="font-size:clamp(28px,4vw,40px)">Updates</h1>
+  <div id="upNext"></div>
+  <div class="ulog" id="upLog"></div>
+</section>
+
 <!-- SETTINGS -->
 <style>
 .sets{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px}
@@ -588,8 +611,8 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
 window.addEventListener("error",function(e){var m=document.getElementById("loadMsg"),l=document.getElementById("loading");if(m&&l&&!l.hidden){m.textContent="Error: "+(e.message||"a file didn't load")+". Try Ctrl+F5.";}});
 setTimeout(function(){var m=document.getElementById("loadMsg"),l=document.getElementById("loading");if(m&&l&&!l.hidden&&m.textContent==="Connecting…"){m.innerHTML="Still connecting… If this doesn't go away, press <b>Ctrl+F5</b>.";}},12000);
 </script>
-<script src="firebase-config.js?v=7"></script>
-<script src="logic.js?v=7"></script>
-<script type="module" src="app.js?v=7"></script>
+<script src="firebase-config.js?v=8"></script>
+<script src="logic.js?v=8"></script>
+<script type="module" src="app.js?v=8"></script>
 </body>
 </html>
