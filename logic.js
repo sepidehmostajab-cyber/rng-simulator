@@ -127,7 +127,7 @@ function newState(nick){
     stats:{spins:0, earned:0, sold:0, best:-1, bestId:-1, emergency:0, trades:0},
     daily:{last:null, day:0, streak:0}, boost:{mult:1, until:0}, lastEmergency:0, collRewards:[],
     auto:{stop:6, sell:[true,false,false,false,false,false,false,false,false,false]},
-    settings:{music:.35, sfx:.7, mute:false, shake:true, reduce:false, theme:"purple", annSound:true, tradeFrom:"all", autoSpeed:50, rarityPop:true},
+    settings:{music:.35, sfx:.7, mute:false, shake:true, reduce:false, theme:"purple", annSound:true, tradeFrom:"all", autoSpeed:50, rarityPop:true, annShow:[true,true,true,true,true,true]},
     escrow:null, tradeLog:[]};
 }
 function baseOdds(id){ const it=ITEMS[id]; if(!it) return 0; const d=tierDist(1)[it.t]; return it.ex? 1/d : 1/(d*it.w); }
@@ -137,7 +137,11 @@ const COLL_MILESTONES = [[.1,"+5% luck"],[.25,"+5% luck"],[.5,"+10% luck"],[.75,
 const COLL_BONUS = [.05,.05,.10,.10,.25];
 function collBonus(s){ let b=0; s.collRewards.forEach(i=>b+=COLL_BONUS[i]); return b; }
 function boostMult(s,now){ return s.boost && s.boost.until>now ? s.boost.mult : 1; }
-function luckBonus(s,now){ return (1+REBIRTH_LUCK*s.rebirths)*(1+collBonus(s))*boostMult(s,now); }
+/* worldwide modifiers set by owner events / server luck (filled in by the online layer) */
+const WORLD = {luck:1, free:false, money:1, secret:0};
+function setWorld(w){ WORLD.luck=w.luck||1; WORLD.free=!!w.free; WORLD.money=w.money||1; WORLD.secret=w.secret||0; }
+function fx(s){ return s.adminFx||{}; }
+function luckBonus(s,now){ return (1+REBIRTH_LUCK*s.rebirths)*(1+collBonus(s))*boostMult(s,now)*WORLD.luck*(fx(s).luck||1); }
 function effLuck(s,m,now){ return MACHINES[m].luck*luckBonus(s,now); }
 function capacity(s){ return BASE_CAPACITY + CAP_PER_REBIRTH*s.rebirths; }
 function invCount(s){ let n=0; for(const k in s.inv) n+=s.inv[k].q; return n; }
@@ -155,7 +159,7 @@ function addItem(s,id,now){
   const it=ITEMS[id];
   if(it.t>s.stats.best || (it.t===s.stats.best && it.price>(ITEMS[s.stats.bestId]||{price:0}).price)){ s.stats.best=it.t; s.stats.bestId=id; }
 }
-function canAfford(s,m){ if(s.unlocked.includes(m) && MACHINES[m].price===0) return true; return (s.free>0 && s.unlocked.includes(m)) || (s.unlocked.includes(m) && s.money>=MACHINES[m].price); }
+function canAfford(s,m){ if(s.unlocked.includes(m) && (MACHINES[m].price===0 || WORLD.free || fx(s).inf)) return true; return (s.free>0 && s.unlocked.includes(m)) || (s.unlocked.includes(m) && s.money>=MACHINES[m].price); }
 function cheapestOpen(s){ return Math.min(...s.unlocked.map(m=>MACHINES[m].price)); }
 function isBankrupt(s){ return s.free<=0 && s.money<cheapestOpen(s) && invCount(s)===0; }
 
@@ -166,15 +170,18 @@ function spin(s, now, opts){
   if(!s.unlocked.includes(m)) return {ok:false, reason:"locked"};
   let cost=0, usedFree=false;
   if(opts.emergency){ if(m!==0) return {ok:false,reason:"emergency only on Classic"}; }
-  else if(M.price===0){ /* free machine */ }
+  else if(M.price===0 || WORLD.free || fx(s).inf){ /* free machine, Free Spins event or owner infinite spins */ }
   else if(s.free>0){ s.free--; usedFree=true; }
   else if(s.money>=M.price){ s.money-=M.price; cost=M.price; }
   else return {ok:false, reason:"money"};
   const dist=machineDist(m,effLuck(s,m,now)), pt=pityTier(dist);
   const pc=(s.pity[m]||0);
   const guaranteed = pc+1>=PITY_SPINS;
-  const t = pickTier(dist, guaranteed?pt:0);
-  const it = pickItem(t);
+  let t, it;
+  const forced = fx(s).force;
+  if(forced!=null && ITEMS[forced]){ it=ITEMS[forced]; t=it.t; s.adminFx.force=null; }
+  else if(WORLD.secret && rand()<WORLD.secret){ t=7; it=pickItem(7); }
+  else { t = pickTier(dist, guaranteed?pt:0); it = pickItem(t); }
   s.pity[m] = t>=pt ? 0 : pc+1;
   s.stats.spins++;
   if(M.luck<=2 && dist[t]*it.w<=1e-4) s.ach_lucky=true;
@@ -188,7 +195,7 @@ function spin(s, now, opts){
 function sell(s,id,qty){
   const k=String(id), e=s.inv[k]; if(!e || e.lock) return 0;
   qty=Math.min(qty,e.q); if(qty<=0) return 0;
-  const gain=ITEMS[id].price*qty;
+  const gain=Math.round(ITEMS[id].price*qty*WORLD.money);
   e.q-=qty; if(e.q<=0) delete s.inv[k];
   s.money+=gain; s.stats.earned+=gain; s.stats.sold+=qty;
   return gain;
@@ -336,6 +343,20 @@ function escrowFinish(s,received,partnerNick,now){
 }
 function offerValue(o){ let v=o.money||0; for(const k in (o.items||{})) v+=(ITEMS[+k]?ITEMS[+k].price:0)*o.items[k]; return v; }
 
+/* owner commands sent to a player's inbox */
+function applyCmd(s,c,now){
+  const n=Math.floor(+c.amount||0);
+  switch(c.type){
+    case "money": s.money=Math.max(0,s.money+n); if(n>0) s.stats.earned+=n; return n>=0?"An owner gave you "+fmt(n)+"!":"An owner removed "+fmt(-n)+" from you.";
+    case "item": { const it=ITEMS[+c.itemId]; if(!it) return ""; const q=Math.max(1,Math.min(1000,n||1)); for(let i=0;i<q;i++) addItem(s,it.id,now); return "An owner gave you "+it.name+" x"+q+"!"; }
+    case "removeItem": { const it=ITEMS[+c.itemId], e=s.inv[String(c.itemId)]; if(!it||!e) return ""; const q=Math.min(e.q,Math.max(1,n||1)); e.q-=q; if(e.q<=0) delete s.inv[String(c.itemId)]; return "An owner removed "+it.name+" x"+q+"."; }
+    case "rebirths": { const q=Math.max(1,Math.min(100,n||1)); s.rebirths+=q; return "An owner gave you "+q+" rebirth"+(q>1?"s":"")+"!"; }
+    case "free": { const q=Math.max(1,Math.min(100000,n||1)); s.free+=q; return "An owner gave you "+q+" free spins!"; }
+    default: return "";
+  }
+}
+function unlockAll(s){ for(let i=0;i<MACHINES.length;i++) if(!s.unlocked.includes(i)) s.unlocked.push(i); }
+
 function fmt(n){
   if(n<1000) return "$"+(Math.round(n*100)/100).toLocaleString("en-US");
   const u=[[1e15,"Q"],[1e12,"T"],[1e9,"B"],[1e6,"M"],[1e3,"K"]];
@@ -353,7 +374,7 @@ function oneIn(p){
 
 return {TIERS,ITEMS,BY_TIER,MACHINES,ACH,DAILY,COLL_MILESTONES,PITY_SPINS,tierDist,machineDist,pityTier,newState,spin,sell,sellAll,invValue,invCount,capacity,
   unlockMachine,emergencySpin,isBankrupt,rebirth,rebirthCost,dailyState,claimDaily,checkCollection,checkAch,collectionPct,collBonus,
-  luckBonus,effLuck,boostMult,canAfford,fmt,oneIn,setRand,addItem,dayKey,REBIRTH_LUCK,baseOdds,
+  luckBonus,effLuck,boostMult,canAfford,fmt,oneIn,setRand,addItem,dayKey,REBIRTH_LUCK,baseOdds,WORLD,setWorld,applyCmd,unlockAll,
   escrowStart,escrowAdd,escrowRemove,escrowMoney,escrowReturn,escrowFinish,validOffer,offerValue};
 })();
 if (typeof module!=="undefined") module.exports=G;

@@ -67,3 +67,13 @@ The free plan allows about 50,000 reads and 20,000 writes per day. That's plenty
 ### About cheating (please read)
 
 The free plan has no "server code", so spins are rolled in each player's own browser. The security rules stop players from changing *other people's* things: they can't steal items, edit someone else's save, take someone's nickname, change the other side of a trade, or skip the trade countdown. But someone who really knows code could still give *themselves* money or items and show up high on the leaderboards. Making that impossible needs the paid **Blaze** plan with Cloud Functions, which can be added later.
+
+---
+
+## Owner admin powers
+
+Whoever owns the nickname **AbtinOwner**, **AbtinOwner_2** or **AbtinOwner_3** is an owner. Owners get:
+- a rainbow **OWNER** tag on their name
+- a red and gold **Admin Panel** button at the top
+
+**Important:** when you update the game, also paste the new `firestore.rules` into Firebase (Firestore → Rules → Publish). Without the new rules, the admin powers that affect other players won't work.

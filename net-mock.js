@@ -66,4 +66,16 @@ export async function removeFriend(pid){ del("friendships/" + pid); }
 export async function loginGoogle(){ return { ok: false, code: "mock-mode" }; }
 export async function switchToGoogle(){ return { ok: false, code: "mock-mode" }; }
 export async function signOut(){ sessionStorage.removeItem("mockuid"); }
+export async function isAdmin(){ return false; }
+export function watchConfig(cb){ return watch(() => get("config/global") || {}, cb); }
+export async function setConfig(patch){ put("config/global", { ...(get("config/global") || {}), ...patch }); }
+export async function getBan(id){ const b = get("bans/" + (id || uid)); return b ? { id: id || uid, ...b } : null; }
+export function watchBan(cb){ return watch(() => get("bans/" + uid), cb); }
+export async function setBan(id, untilMs, reason){ put("bans/" + id, { until: untilMs, reason: reason || "", by: uid, at: now() }); }
+export async function removeBan(id){ del("bans/" + id); }
+export async function sendCmd(id, cmd){ put("inbox/" + id + "/cmds/" + newId(), { ...cmd, by: uid, at: now() }); }
+export function watchCmds(cb){ return watch(() => { const out = []; const pre = P + "inbox/" + uid + "/cmds/"; for (let i = 0; i < localStorage.length; i++){ const k = localStorage.key(i); if (k.startsWith(pre)) out.push({ id: k.slice(pre.length), ...JSON.parse(localStorage.getItem(k)) }); } return out; }, cb); }
+export async function deleteCmd(id){ del("inbox/" + uid + "/cmds/" + id); }
+export async function readSave(id){ const s = get("saves/" + id); return s ? JSON.parse(s.data) : null; }
+export async function announceMsg(nick, text){ put("announcements/" + newId(), { uid, nick, kind: "msg", text, owner: true, at: now() }); }
 export const isMock = true;

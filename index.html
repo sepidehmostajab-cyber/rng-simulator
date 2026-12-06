@@ -70,8 +70,10 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
     <span class="pill" id="tbLuck" title="Your luck bonus from rebirths, collection and boosts">Luck x1</span>
     <span class="pill" id="tbFree">10 free spins</span>
     <span class="money" id="tbMoney">$0</span>
+    <button class="btn sm adminbtn" id="adminBtn" hidden>Admin Panel</button>
   </div>
   <nav id="nav"></nav>
+  <div class="evbar" id="evBar" hidden></div>
 </div></header>
 
 <main class="wrap" id="main" style="padding-top:18px;padding-bottom:60px">
@@ -459,6 +461,8 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
     </div>
     <div class="panel"><h3>Online</h3>
       <div class="set"><label for="sAnn">Global announcement sounds</label><input type="checkbox" class="switch" id="sAnn"></div>
+      <div class="set" style="display:block"><div style="margin-bottom:8px">Show global announcements for</div><div class="chk" id="sAnnShow"></div>
+        <p class="muted" style="font-size:13px;margin:6px 0 0">Turned-off rarities won't pop up on your screen. They still show in Leaderboards → Global rare discoveries, and owner messages always show.</p></div>
       <div class="set"><label for="sTrade">Trade invites from</label><select id="sTrade"><option value="all">Everyone</option><option value="friends">Friends only</option><option value="none">Nobody (off)</option></select></div>
     </div>
     <div class="panel"><h3>Account and login</h3>
@@ -552,6 +556,30 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
 <div class="ovl" id="tradeOvl" hidden><div class="tw" id="tradeBox"></div></div>
 <div class="loading" id="loading"><div><div class="ring"></div><div class="disp" style="font-size:22px">RNG SIMULATOR</div><div class="muted" id="loadMsg">Connecting…</div></div></div>
 
+<!-- owner / admin -->
+<style>
+.otag{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:6px;font:700 11px/1.5 "Chakra Petch",sans-serif;letter-spacing:.08em;color:#160b29;background:linear-gradient(90deg,#ff5f6d,#ffc371,#5bff9c,#4fc3ff,#c86bff,#ff5f6d);background-size:300% 100%;animation:rbg 3s linear infinite;vertical-align:middle;white-space:nowrap}
+.adminbtn{background:linear-gradient(135deg,#d4141f,#8a0010);color:#ffd54a;border:2px solid #ffc53d;box-shadow:0 0 16px #ff3b4f88,0 0 6px #ffc53d88;font-family:"Chakra Petch",sans-serif;letter-spacing:.04em}
+.evbar{display:flex;flex-wrap:wrap;gap:8px;padding:0 0 10px}
+.evbar span{padding:6px 12px;border-radius:999px;font-weight:800;font-size:14px;background:linear-gradient(90deg,#3a0008,#6b4a00);border:1px solid #ffc53d;color:#ffe08a;box-shadow:0 0 14px #ffc53d55}
+.evbar span.abuse{background:linear-gradient(90deg,#ff5f6d,#ffc371,#5bff9c,#4fc3ff,#c86bff,#ff5f6d);background-size:300% 100%;animation:rbg 3s linear infinite;color:#160b29;border-color:#fff}
+.evbar b{font-family:"Chakra Petch",sans-serif}
+.ann.amsg{background:linear-gradient(90deg,#4a0008,#7a5a00,#4a0008);color:#fff3c4;border-color:#ffc53d;box-shadow:0 0 30px #ffc53d}
+.apanel{width:min(100%,1100px);max-height:94vh;overflow:auto;border-radius:22px;padding:20px;background:linear-gradient(180deg,#2a0a12,#120612);border:2px solid #ffc53d;box-shadow:0 0 60px #ff3b4f66}
+.apanel h2{color:#ffd54a}
+.apanel h3{font-size:17px;margin:0 0 10px;color:#ffe08a}
+.agrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px;margin-top:12px}
+.abox{border-radius:16px;padding:14px;background:#0d0719;border:1px solid #5a2a2a}
+.arow{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+.arow input,.arow select{flex:1 1 110px;min-height:40px;padding:6px 10px}
+.arow .btn{flex:none}
+.aout{font-size:14px;max-height:280px;overflow:auto}
+.block{position:fixed;inset:0;z-index:90;background:#07040df2;display:grid;place-items:center;text-align:center;padding:20px}
+.block[hidden]{display:none}
+.block h1{font-size:clamp(28px,5vw,44px);margin-bottom:10px}
+</style>
+<div class="ovl" id="adminOvl" hidden><div class="apanel" id="adminBox"></div></div>
+<div class="block" id="block" hidden><div class="modal" style="width:min(100%,520px)"><h1 id="blockTitle"></h1><p id="blockMsg"></p><button class="btn acc" id="blockBtn" onclick="location.reload()">Reload</button></div></div>
 <canvas id="confetti"></canvas>
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
@@ -560,8 +588,8 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
 window.addEventListener("error",function(e){var m=document.getElementById("loadMsg"),l=document.getElementById("loading");if(m&&l&&!l.hidden){m.textContent="Error: "+(e.message||"a file didn't load")+". Try Ctrl+F5.";}});
 setTimeout(function(){var m=document.getElementById("loadMsg"),l=document.getElementById("loading");if(m&&l&&!l.hidden&&m.textContent==="Connecting…"){m.innerHTML="Still connecting… If this doesn't go away, press <b>Ctrl+F5</b>.";}},12000);
 </script>
-<script src="firebase-config.js?v=6"></script>
-<script src="logic.js?v=6"></script>
-<script type="module" src="app.js?v=6"></script>
+<script src="firebase-config.js?v=7"></script>
+<script src="logic.js?v=7"></script>
+<script type="module" src="app.js?v=7"></script>
 </body>
 </html>

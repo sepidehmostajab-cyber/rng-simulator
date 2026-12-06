@@ -16,7 +16,7 @@ export const SERVER_TIME = () => serverTimestamp();
 const ms = v => (v && typeof v.toMillis === "function") ? v.toMillis() : (typeof v === "number" ? v : 0);
 function norm(id, d){
   const o = { id, ...d };
-  for (const k of ["at","lastSeen","cdAt","created"]) if (k in o) o[k] = ms(o[k]);
+  for (const k of ["at","lastSeen","cdAt","created","until"]) if (k in o) o[k] = ms(o[k]);
   return o;
 }
 
@@ -190,4 +190,17 @@ export async function switchToGoogle(){
   } catch(e){ return { ok: false, code: e.code || "error" }; }
 }
 export async function signOut(){ await fbSignOut(auth); }
+/* ---- owner / admin ---- */
+export async function isAdmin(){ return false; } // owners are decided by nickname in app.js
+export function watchConfig(cb){ return onSnapshot(doc(db, "config", "global"), s => cb(s.exists() ? s.data() : {}), () => cb({})); }
+export async function setConfig(patch){ await setDoc(doc(db, "config", "global"), patch, { merge: true }); }
+export async function getBan(id){ const s = await getDoc(doc(db, "bans", id || uid)); return s.exists() ? norm(s.id, s.data()) : null; }
+export function watchBan(cb){ return onSnapshot(doc(db, "bans", uid), s => cb(s.exists() ? norm(s.id, s.data()) : null), () => {}); }
+export async function setBan(id, untilMs, reason){ await setDoc(doc(db, "bans", id), { until: Timestamp.fromMillis(untilMs), reason: reason || "", by: uid, at: serverTimestamp() }); }
+export async function removeBan(id){ await deleteDoc(doc(db, "bans", id)); }
+export async function sendCmd(id, cmd){ await addDoc(collection(db, "inbox", id, "cmds"), { ...cmd, by: uid, at: serverTimestamp() }); }
+export function watchCmds(cb){ return onSnapshot(collection(db, "inbox", uid, "cmds"), s => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))), () => {}); }
+export async function deleteCmd(id){ await deleteDoc(doc(db, "inbox", uid, "cmds", id)); }
+export async function readSave(id){ const s = await getDoc(doc(db, "saves", id)); if (!s.exists()) return null; try { return JSON.parse(s.data().data); } catch(e){ return null; } }
+export async function announceMsg(nick, text){ await addDoc(collection(db, "announcements"), { uid, nick, kind: "msg", text, owner: true, at: serverTimestamp() }); }
 export const isMock = false;

@@ -14,7 +14,7 @@ function fix(s){ const d=G.newState(s.nick); for(const k in d) if(s[k]===undefin
 let saveT=0, dirty=false, lastCloud=0, cloudBusy=false;
 function save(){ dirty=true; clearTimeout(saveT); saveT=setTimeout(()=>{ try{ localStorage.setItem(KEY+":"+net.myUid(),JSON.stringify(S)); }catch(e){} },250); }
 async function cloudSave(force){
-  if(!S||!dirty||cloudBusy) return; if(!force && Date.now()-lastCloud<10000) return;
+  if(!S||!dirty||cloudBusy||BLOCKED) return; if(!force && Date.now()-lastCloud<10000) return;
   cloudBusy=true; dirty=false; lastCloud=Date.now();
   try{ await net.writeSave(S); }catch(e){ dirty=true; console.warn("save failed",e); }
   cloudBusy=false;
@@ -125,7 +125,7 @@ function renderView(){ ({spin:renderSpin,machines:renderMachines,inventory:rende
 /* ---------- top bar ---------- */
 let shownMoney=0, moneyRaf=0;
 function renderTop(){
-  $("tbNick").textContent=S.nick; $("tbTitle").textContent=S.title; $("tbAvatar").innerHTML=avatar(S.avatar,34);
+  $("tbNick").innerHTML=esc(S.nick)+(isOwnerNick(S.nick)?OTAG:""); renderAdminBtn(); $("tbTitle").textContent=S.title; $("tbAvatar").innerHTML=avatar(S.avatar,34);
   $("tbFree").textContent=S.free+" free spin"+(S.free===1?"":"s");
   const now=Date.now(), lb=G.luckBonus(S,now), bm=G.boostMult(S,now);
   $("tbLuck").textContent="Luck x"+(+lb.toFixed(2))+(bm>1?" ("+bm+"x boost "+Math.ceil((S.boost.until-now)/60000)+"m)":"");
@@ -179,7 +179,7 @@ function slotShow(it,meta){
 }
 const POOL=ITEMS.filter(i=>!i.ex&&i.t<=5);
 function doSpin(opts){
-  if(spinning||revealOpen) return;
+  if(spinning||revealOpen||BLOCKED) return;
   opts=opts||{};
   const now=Date.now();
   const r = opts.emergency ? G.emergencySpin(S,now) : G.spin(S,now,{autoSell:autoOn});
@@ -437,7 +437,7 @@ function renderSpeed(){ const v=S.settings.autoSpeed??50; $("sSpeed").value=v; $
 $("sSpeed").addEventListener("input",e=>{ const was=(S.settings.autoSpeed??50)>=70; S.settings.autoSpeed=+e.target.value; save(); renderSpeed(); if(!was && S.settings.autoSpeed>=70) toast("<b>Unlocked:</b> rarity popup setting!"); });
 $("sPop").addEventListener("change",e=>{ S.settings.rarityPop=e.target.checked; save(); });
 function renderSettings(){
-  renderSpeed();
+  renderSpeed(); renderAnnShow();
   $("sNick").value=S.nick; $("sMusic").value=S.settings.music; $("sSfx").value=S.settings.sfx;
   $("sMute").checked=S.settings.mute; $("sShake").checked=S.settings.shake; $("sReduce").checked=S.settings.reduce; $("sTheme").value=S.settings.theme;
   renderAccount();
@@ -527,7 +527,7 @@ async function getPub(uid,fresh){
   if(c && !fresh && Date.now()-c.t<25000) return c.p;
   const p=await net.getUser(uid).catch(()=>null); pubCache.set(uid,{p,t:Date.now()}); return p;
 }
-function pName(p){ return p?esc(p.nick||"Player"):"Unknown player"; }
+function pName(p){ return p?esc(p.nick||"Player")+ownerTag(p):"Unknown player"; }
 
 function startOnline(){
   if(onlineStarted) return; onlineStarted=true;
@@ -539,21 +539,27 @@ function startOnline(){
   net.watchInvites(onInvites);
   net.watchFriends(onFriends);
   recoverTrade();
+  net.watchCmds(onCmds);
+  net.watchBan(b=>{ if(banActive(b)) showBlock("ban","🚫 Banned",banText(b),false); });
+  onConfig(CFG); renderAdminBtn();
   setInterval(()=>{ if(view==="trade") loadOnlineList(); if(view==="friends") renderFriends(); },30000);
 }
 
 /* ---------- global announcements ---------- */
 function annText(a){
+  if(a.kind==="msg") return `📢 ${esc(a.nick)}${isOwnerNick(a.nick)?OTAG:""}: ${esc(a.text||"")}`;
   const it=ITEMS[a.itemId], tn=TIERS[a.tier]?TIERS[a.tier].n:"Rare";
-  return `🌍 GLOBAL: ${esc(a.nick)} just rolled ${esc(it?it.name:"?")} (${tn}), ${esc(a.odds)}!<small>on ${esc(a.machine)} · worth ${fmt(+a.value||0)}</small>`;
+  return `🌍 GLOBAL: ${esc(a.nick)}${isOwnerNick(a.nick)?OTAG:""} just rolled ${esc(it?it.name:"?")} (${tn}), ${esc(a.odds)}!<small>on ${esc(a.machine)} · worth ${fmt(+a.value||0)}</small>`;
 }
 function onAnnouncements(list){
-  annList=list.filter(a=>a.tier>=4&&a.tier<=9);
+  annList=list.filter(a=>a.kind==="msg"||(a.tier>=4&&a.tier<=9));
   if(annSeen===null){ annSeen=new Set(annList.map(a=>a.id)); }
   else for(const a of annList.slice().reverse()) if(!annSeen.has(a.id)){ annSeen.add(a.id); showAnn(a); }
   if(view==="leaderboards") renderFeed();
 }
 function showAnn(a){
+  if(!S||!annVisible(a)) return;
+  if(a.kind==="msg"){ const d=document.createElement("div"); d.className="ann amsg"; d.innerHTML=annText(a); $("anns").prepend(d); while($("anns").children.length>3) $("anns").lastChild.remove(); setTimeout(()=>d.remove(),10000); if(S.settings.annSound) [784,988,1175].forEach((f,i)=>tone(f,.3,"triangle",.12,i*.1)); return; }
   const t=Math.max(4,Math.min(9,a.tier|0)), d=document.createElement("div");
   d.className="ann t"+t; d.innerHTML=annText(a); $("anns").prepend(d);
   while($("anns").children.length>3) $("anns").lastChild.remove();
@@ -565,7 +571,7 @@ function showAnn(a){
   if(t>=8){ if(snd) sfx("mystery"); shake(); confetti(160,[TIERS[t].c,"#fff","#000"]); }
 }
 function renderFeed(){
-  $("feed").innerHTML = annList.length ? annList.map(a=>`<div class="t${a.tier}">${annText(a)}<small>${a.at?new Date(a.at).toLocaleString():""}</small></div>`).join("") : '<span class="muted">No rare finds yet. Legendary and rarer items show up here for everyone.</span>';
+  $("feed").innerHTML = annList.length ? annList.map(a=>`<div class="t${a.kind==="msg"?4:a.tier}">${annText(a)}<small>${a.at?new Date(a.at).toLocaleString():""}</small></div>`).join("") : '<span class="muted">No rare finds yet. Legendary and rarer items show up here for everyone.</span>';
 }
 
 /* ---------- profiles ---------- */
@@ -704,7 +710,7 @@ function renderTradeWin(t){
   const cd=t.status==="countdown", myConf=t["conf"+sd], thConf=t["conf"+o];
   const pickRows=Object.entries(S.inv).filter(([k,e])=>!e.lock).map(([k,e])=>({it:ITEMS[+k],q:e.q})).sort((a,b)=>b.it.t-a.it.t||b.it.price-a.it.price);
   const box=$("tradeBox"), keepScroll=box.querySelector(".pick")?box.querySelector(".pick").scrollTop:0;
-  box.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2>Trading with ${esc(theirNick)}</h2><button class="btn sm" data-profile="${esc(t[o.toLowerCase()])}">View profile</button></div>
+  box.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2>Trading with ${esc(theirNick)}${isOwnerNick(theirNick)?OTAG:""}</h2><button class="btn sm" data-profile="${esc(t[o.toLowerCase()])}">View profile</button></div>
     <div class="tstatus" id="tStatus"></div>
     <div class="two">
       <div><h3 style="margin-bottom:8px">Your offer · ${fmt(G.offerValue(G.validOffer(myOff)))} ${myConf?'<span style="color:var(--good)">✓ confirmed</span>':""}</h3>
@@ -891,6 +897,192 @@ document.addEventListener("click",async e=>{
   toast("<b>Welcome back, "+esc(S.nick)+"!</b> Your game is restored.");
 });
 
+/* ================= OWNERS: tags, admin panel, events, bans, maintenance ================= */
+const OWNERS=["abtinowner","abtinowner_2","abtinowner_3"];
+const isOwnerNick=n=>OWNERS.includes(String(n||"").toLowerCase());
+const amOwner=()=>!!S && isOwnerNick(S.nick);
+const OTAG='<span class="otag">OWNER</span>';
+const ownerTag=p=>p&&isOwnerNick(p.nick)?OTAG:"";
+let CFG={}, BLOCKED=false, cmdDone=new Set();
+const EVENTS={luck100:"100x LUCK EVENT",free:"FREE SPINS EVENT",money2:"DOUBLE MONEY EVENT",secret:"SECRET ITEM EVENT",abuse:"ADMIN ABUSE EVENT"};
+const EV_TXT={luck100:"Everyone gets 100x luck",free:"Every machine is free to spin",money2:"Selling gives double money",secret:"1 in 50 spins gives a Secret item",abuse:"ALL events at once!"};
+
+/* ---------- blocking screens: ban, kick, maintenance ---------- */
+let blockKind="";
+function showBlock(kind,title,msg,canReload){
+  blockKind=kind; stopAuto(); $("blockTitle").textContent=title; $("blockMsg").textContent=msg; $("blockBtn").hidden=!canReload; $("block").hidden=false;
+  if(kind!=="maint") BLOCKED=true;
+}
+function hideBlock(kind){ if(blockKind===kind){ $("block").hidden=true; blockKind=""; } }
+function banActive(b){ return b && b.until && b.until>net.serverNowSync(); }
+function banText(b){ return (b.until>253000000000000?"You are banned permanently.":"You are banned until "+new Date(b.until).toLocaleString()+".")+(b.reason?" Reason: "+b.reason:""); }
+
+/* ---------- worldwide config: events, server luck, gifts, maintenance ---------- */
+function eventActive(){ const e=CFG.event; return e&&e.type&&e.until>net.serverNowSync()?e:null; }
+function serverLuck(){ const l=CFG.serverLuck; return l&&l.until>net.serverNowSync()&&l.mult>1?l:null; }
+function applyWorld(){
+  const e=eventActive(), t=e?e.type:"", sl=serverLuck();
+  G.setWorld({ luck:(sl?sl.mult:1)*((t==="luck100"||t==="abuse")?100:1), free:t==="free"||t==="abuse", money:(t==="money2"||t==="abuse")?2:1, secret:(t==="secret"||t==="abuse")?0.02:0 });
+  const parts=[], left=u=>{ const s=Math.max(0,Math.ceil((u-net.serverNowSync())/1000)); const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60; return (h?h+":"+String(m).padStart(2,"0"):m)+":"+String(x).padStart(2,"0"); };
+  if(e) parts.push(`<span class="${t==="abuse"?"abuse":""}">🎉 ${EVENTS[t]||"EVENT"} · ${esc(EV_TXT[t]||"")} · ends in <b>${left(e.until)}</b></span>`);
+  if(sl) parts.push(`<span>🍀 SERVER LUCK x${+sl.mult} · ends in <b>${left(sl.until)}</b></span>`);
+  if(CFG.maintenance && amOwner()) parts.push('<span>🛠 Maintenance mode is ON (only owners can play)</span>');
+  $("evBar").innerHTML=parts.join(""); $("evBar").hidden=!parts.length;
+}
+function onConfig(c){
+  CFG=c||{};
+  if(CFG.maintenance && !amOwner()) showBlock("maint","🛠 Maintenance",CFG.mMsg||"The game is being updated. Come back soon!",false);
+  else hideBlock("maint");
+  applyWorld(); claimGift();
+  if(S){ renderTop(); if(view==="spin") renderSpin(); }
+}
+function claimGift(){
+  const g=CFG.gift; if(!S||!g||!g.id||BLOCKED) return;
+  S.gifts=S.gifts||[]; if(S.gifts.includes(g.id) || net.serverNowSync()>g.until) return;
+  S.gifts.push(g.id); S.gifts=S.gifts.slice(-50);
+  const got=[];
+  if(g.money>0){ S.money+=g.money; S.stats.earned+=g.money; got.push(fmt(g.money)); }
+  if(g.free>0){ S.free+=g.free; got.push(g.free+" free spins"); }
+  if(g.itemId!=null && ITEMS[g.itemId]){ const q=Math.max(1,Math.min(1000,g.qty||1)); for(let i=0;i<q;i++) G.addItem(S,g.itemId,Date.now()); got.push(ITEMS[g.itemId].name+" x"+q); }
+  if(got.length){ toast("<b>🎁 Gift from the owners!</b> "+esc(got.join(", "))); sfx("win",5); confetti(150,["#ffc53d","#ff3b4f","#fff"]); }
+  G.checkCollection(S); save(); cloudSave(true); renderTop();
+}
+setInterval(()=>{ if(net&&S){ applyWorld(); } },1000);
+
+/* ---------- owner commands arriving for this player ---------- */
+function onCmds(list){
+  if(!S) return;
+  list.sort((a,b)=>((a.at&&a.at.toMillis?a.at.toMillis():a.at)||0)-((b.at&&b.at.toMillis?b.at.toMillis():b.at)||0));
+  for(const c of list){
+    if(cmdDone.has(c.id)) continue; cmdDone.add(c.id);
+    if(c.type==="kick"){ net.deleteCmd(c.id).catch(()=>{}); cloudSave(true); showBlock("kick","You were kicked","An owner disconnected you."+(c.reason?" Reason: "+c.reason:""),true); return; }
+    const msg=G.applyCmd(S,c,Date.now());
+    if(msg) toast("<b>👑 "+esc(msg)+"</b>");
+    net.deleteCmd(c.id).catch(()=>{});
+  }
+  G.checkCollection(S); save(); cloudSave(true); publishNow(); renderTop(); if(view!=="settings") renderView();
+}
+
+/* ---------- announcements filter setting ---------- */
+function annVisible(a){ if(a.kind==="msg") return true; const sh=S&&S.settings.annShow; return !sh || sh[a.tier-4]!==false; }
+function renderAnnShow(){
+  const sh=S.settings.annShow||[true,true,true,true,true,true];
+  $("sAnnShow").innerHTML=[4,5,6,7,8,9].map(t=>`<label class="t${t}"><input type="checkbox" data-ann="${t}" ${sh[t-4]!==false?"checked":""}><span class="tname">${TIERS[t].n}</span></label>`).join("");
+}
+$("sAnnShow").addEventListener("change",e=>{ const c=e.target.closest("[data-ann]"); if(!c) return; S.settings.annShow=S.settings.annShow||[true,true,true,true,true,true]; S.settings.annShow[+c.dataset.ann-4]=c.checked; save(); });
+
+/* ---------- ADMIN PANEL ---------- */
+let AT=null; // target player {id,nick} or null = me
+function itemOptions(withNone){
+  return (withNone?'<option value="">No item</option>':"")+TIERS.map((t,ti)=>`<optgroup label="${t.n}">${ITEMS.filter(i=>i.t===ti).map(i=>`<option value="${i.id}">${esc(i.name)}${i.ex?" (exclusive)":""}</option>`).join("")}</optgroup>`).join("");
+}
+function renderAdminBtn(){ $("adminBtn").hidden=!amOwner(); }
+$("adminBtn").addEventListener("click",()=>{ if(amOwner()) openAdmin(); });
+function openAdmin(){
+  const fx=S.adminFx||{}, ev=eventActive(), sl=serverLuck(), opts=itemOptions(false);
+  $("adminBox").innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2>👑 Admin Panel</h2><button class="btn sm" id="adClose">Close</button></div>
+  <div class="agrid">
+    <div class="abox"><h3>Target player</h3>
+      <div class="arow"><input type="text" id="adTarget" placeholder="Nickname (empty = you)" value="${AT?esc(AT.nick):""}" aria-label="Target nickname"><button class="btn sm blue" data-ad="find">Select</button></div>
+      <div id="adTgt" class="muted" style="font-size:14px">Target: <b>${AT?esc(AT.nick):"You ("+esc(S.nick)+")"}</b></div>
+      <div class="arow" style="margin-top:10px"><button class="btn sm" data-ad="inspect">🔍 Player Inspector</button></div>
+      <div class="aout" id="adInspect"></div>
+    </div>
+    <div class="abox"><h3>Money, items, rebirths</h3>
+      <div class="arow"><input type="text" inputmode="numeric" id="adMoney" placeholder="Amount"><button class="btn sm green" data-ad="money+">Give money</button><button class="btn sm red" data-ad="money-">Remove</button></div>
+      <div class="arow"><select id="adItem" aria-label="Item">${opts}</select></div>
+      <div class="arow"><input type="text" inputmode="numeric" id="adQty" placeholder="Quantity" value="1"><button class="btn sm green" data-ad="item+">Give item</button><button class="btn sm red" data-ad="item-">Remove item</button></div>
+      <div class="arow"><input type="text" inputmode="numeric" id="adReb" placeholder="Rebirths" value="1"><button class="btn sm green" data-ad="reb">Give rebirths</button></div>
+      <div class="arow"><input type="text" inputmode="numeric" id="adFree" placeholder="Free spins" value="100"><button class="btn sm green" data-ad="free">Give free spins</button></div>
+    </div>
+    <div class="abox"><h3>Kick and ban</h3>
+      <div class="arow"><input type="text" id="adReason" placeholder="Reason (optional)" maxlength="100"></div>
+      <div class="arow"><button class="btn sm red" data-ad="kick">Kick player</button></div>
+      <div class="arow"><select id="adBanDur" aria-label="Ban length"><option value="1">1 hour</option><option value="24">1 day</option><option value="168">7 days</option><option value="720">30 days</option><option value="perm">Permanent</option></select><button class="btn sm red" data-ad="ban">Ban</button><button class="btn sm green" data-ad="unban">Unban</button></div>
+    </div>
+    <div class="abox"><h3>My powers</h3>
+      <div class="arow"><button class="btn sm ${fx.inf?"green":""}" data-ad="inf">Infinite spins: ${fx.inf?"ON":"OFF"}</button></div>
+      <div class="arow"><input type="text" inputmode="decimal" id="adLuck" placeholder="Luck multiplier" value="${fx.luck||""}"><button class="btn sm blue" data-ad="luck">Set luck</button><button class="btn sm" data-ad="luck0">Reset</button></div>
+      <div class="arow"><select id="adForce" aria-label="Force roll item">${opts}</select><button class="btn sm blue" data-ad="force">Force next roll</button></div>
+      <div class="muted" style="font-size:13px;margin-bottom:8px">${fx.force!=null&&ITEMS[fx.force]?"Next spin gives: <b>"+esc(ITEMS[fx.force].name)+"</b>":"No forced roll set."}</div>
+      <div class="arow"><button class="btn sm blue" data-ad="unlock">Unlock all 50 machines</button></div>
+    </div>
+    <div class="abox"><h3>Server</h3>
+      <div class="arow"><input type="text" id="adMsg" placeholder="Global message to everyone" maxlength="200"><button class="btn sm blue" data-ad="msg">Send</button></div>
+      <div class="arow"><input type="text" inputmode="decimal" id="adSL" placeholder="Luck x" value="5"><input type="text" inputmode="numeric" id="adSLm" placeholder="Minutes" value="15"><button class="btn sm green" data-ad="sl">Start Server Luck</button></div>
+      <div class="arow"><span class="muted" style="font-size:13px">${sl?"Server Luck x"+sl.mult+" is running.":"No Server Luck running."}</span>${sl?'<button class="btn sm red" data-ad="sl0">Stop</button>':""}</div>
+      <div class="arow"><input type="text" id="adMM" placeholder="Maintenance message" value="${esc(CFG.mMsg||"")}" maxlength="150"><button class="btn sm ${CFG.maintenance?"red":""}" data-ad="maint">Maintenance: ${CFG.maintenance?"ON":"OFF"}</button></div>
+    </div>
+    <div class="abox"><h3>🎁 Global gift (online players, 3 min)</h3>
+      <div class="arow"><input type="text" inputmode="numeric" id="adGM" placeholder="Money"><input type="text" inputmode="numeric" id="adGF" placeholder="Free spins"></div>
+      <div class="arow"><select id="adGI" aria-label="Gift item">${itemOptions(true)}</select><input type="text" inputmode="numeric" id="adGQ" placeholder="Qty" value="1" style="flex:0 1 70px"></div>
+      <div class="arow"><button class="btn sm green" data-ad="gift">Send gift to everyone</button></div>
+    </div>
+    <div class="abox"><h3>🎉 Events</h3>
+      <div class="arow"><input type="text" inputmode="numeric" id="adEvMin" placeholder="Minutes" value="10"></div>
+      <div class="arow">${Object.entries(EVENTS).map(([k,n])=>`<button class="btn sm ${k==="abuse"?"acc":"blue"}" data-ev="${k}">${n}</button>`).join("")}</div>
+      <div class="arow"><span class="muted" style="font-size:13px">${ev?"Running: "+EVENTS[ev.type]:"No event running."}</span>${ev?'<button class="btn sm red" data-ad="ev0">Stop event</button>':""}</div>
+    </div>
+  </div>
+  <p class="muted" id="adOut" style="min-height:1.5em;margin:12px 0 0"></p>`;
+  $("adminOvl").hidden=false;
+}
+const num=id=>{ const v=String($(id).value).replace(/[^0-9.]/g,""); return v===""?NaN:+v; };
+function adSay(m){ const o=$("adOut"); if(o) o.textContent=m; toast(esc(m)); }
+async function toTarget(cmd,label){
+  if(!AT){ const m=G.applyCmd(S,cmd,Date.now()); G.checkCollection(S); save(); cloudSave(true); publishNow(); renderTop(); adSay(m||label); return; }
+  try{ await net.sendCmd(AT.id,cmd); adSay(label+" → "+AT.nick); }catch(e){ adSay("Failed: "+(e.code||e.message)); }
+}
+$("adminBox").addEventListener("click",async e=>{
+  const b=e.target.closest("button"); if(!b||!amOwner()) return;
+  if(b.id==="adClose"){ $("adminOvl").hidden=true; return; }
+  const a=b.dataset.ad, ev=b.dataset.ev; S.adminFx=S.adminFx||{};
+  const now=net.serverNowSync();
+  try{
+  if(ev){ const m=Math.max(1,Math.min(1440,num("adEvMin")||10)); await net.setConfig({event:{type:ev,until:now+m*60000,by:S.nick}}); adSay(EVENTS[ev]+" started for "+m+" min!"); await net.announceMsg(S.nick,"🎉 "+EVENTS[ev]+" has started! ("+EV_TXT[ev]+") for "+m+" minutes!").catch(()=>{}); return openAdminSoon(); }
+  switch(a){
+    case "find": { const v=$("adTarget").value.trim(); if(!v||v.toLowerCase()===S.nick.toLowerCase()){ AT=null; adSay("Target: you"); return openAdminSoon(); }
+      const p=await net.findByNick(v); if(!p){ adSay("No player called "+v); return; } AT={id:p.id,nick:p.nick}; adSay("Target: "+p.nick+(isOnline(p)?" (online)":" (offline, gets it next login)")); return openAdminSoon(); }
+    case "money+": { const n=num("adMoney"); if(!(n>0)) return adSay("Type an amount."); return toTarget({type:"money",amount:Math.floor(n)},"Gave "+fmt(n)); }
+    case "money-": { const n=num("adMoney"); if(!(n>0)) return adSay("Type an amount."); return toTarget({type:"money",amount:-Math.floor(n)},"Removed "+fmt(n)); }
+    case "item+": { const id=+$("adItem").value, q=Math.max(1,Math.floor(num("adQty")||1)); return toTarget({type:"item",itemId:id,amount:q},"Gave "+ITEMS[id].name+" x"+q); }
+    case "item-": { const id=+$("adItem").value, q=Math.max(1,Math.floor(num("adQty")||1)); return toTarget({type:"removeItem",itemId:id,amount:q},"Removed "+ITEMS[id].name+" x"+q); }
+    case "reb": { const q=Math.max(1,Math.floor(num("adReb")||1)); return toTarget({type:"rebirths",amount:q},"Gave "+q+" rebirths"); }
+    case "free": { const q=Math.max(1,Math.floor(num("adFree")||1)); return toTarget({type:"free",amount:q},"Gave "+q+" free spins"); }
+    case "kick": if(!AT) return adSay("Pick another player first."); return toTarget({type:"kick",reason:$("adReason").value.trim()},"Kicked");
+    case "ban": { if(!AT) return adSay("Pick another player first."); const d=$("adBanDur").value, until=d==="perm"?253402300799000:now+(+d)*3600000;
+      await net.setBan(AT.id,until,$("adReason").value.trim()); await net.sendCmd(AT.id,{type:"kick",reason:"You are banned."}).catch(()=>{}); return adSay("Banned "+AT.nick+(d==="perm"?" permanently":" for "+$("adBanDur").selectedOptions[0].text)); }
+    case "unban": if(!AT) return adSay("Pick another player first."); await net.removeBan(AT.id); return adSay("Unbanned "+AT.nick);
+    case "inspect": return inspect();
+    case "inf": S.adminFx.inf=!S.adminFx.inf; save(); renderSpin(); adSay("Infinite spins "+(S.adminFx.inf?"ON":"OFF")); return openAdminSoon();
+    case "luck": { const n=num("adLuck"); if(!(n>0)) return adSay("Type a luck number."); S.adminFx.luck=Math.min(1e6,n); save(); renderTop(); adSay("Your luck is now x"+n); return openAdminSoon(); }
+    case "luck0": delete S.adminFx.luck; save(); renderTop(); adSay("Luck reset"); return openAdminSoon();
+    case "force": S.adminFx.force=+$("adForce").value; save(); adSay("Next spin gives "+ITEMS[S.adminFx.force].name); return openAdminSoon();
+    case "unlock": G.unlockAll(S); save(); cloudSave(true); adSay("All 50 machines unlocked!"); return;
+    case "msg": { const t=$("adMsg").value.trim(); if(!t) return adSay("Type a message."); await net.announceMsg(S.nick,t); $("adMsg").value=""; return adSay("Message sent to everyone!"); }
+    case "sl": { const m=num("adSL")||2, mn=Math.max(1,Math.min(1440,num("adSLm")||15)); await net.setConfig({serverLuck:{mult:Math.min(1e6,m),until:now+mn*60000}}); await net.announceMsg(S.nick,"🍀 SERVER LUCK x"+m+" for "+mn+" minutes!").catch(()=>{}); adSay("Server Luck x"+m+" started"); return openAdminSoon(); }
+    case "sl0": await net.setConfig({serverLuck:null}); adSay("Server Luck stopped"); return openAdminSoon();
+    case "ev0": await net.setConfig({event:null}); adSay("Event stopped"); return openAdminSoon();
+    case "maint": await net.setConfig({maintenance:!CFG.maintenance,mMsg:$("adMM").value.trim()}); adSay("Maintenance "+(!CFG.maintenance?"ON":"OFF")); return openAdminSoon();
+    case "gift": { const m=Math.floor(num("adGM")||0), f=Math.floor(num("adGF")||0), it=$("adGI").value, q=Math.floor(num("adGQ")||1);
+      if(!(m>0)&&!(f>0)&&it==="") return adSay("Choose money, free spins or an item.");
+      await net.setConfig({gift:{id:"g"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),money:m,free:f,itemId:it===""?null:+it,qty:q,until:now+180000}});
+      await net.announceMsg(S.nick,"🎁 Gift for everyone online! Check your inventory.").catch(()=>{}); return adSay("Gift sent!"); }
+  }
+  }catch(err){ adSay("Failed: "+(err.code||err.message||err)); }
+});
+function openAdminSoon(){ setTimeout(()=>{ if(!$("adminOvl").hidden) openAdmin(); },150); }
+async function inspect(){
+  const id=AT?AT.id:net.myUid(), out=$("adInspect"); out.innerHTML='<span class="muted">Loading…</span>';
+  const s=AT?await net.readSave(id).catch(()=>null):S, ban=await net.getBan(id).catch(()=>null);
+  if(!s){ out.innerHTML='<span class="muted">No save found (or no permission).</span>'; return; }
+  const best=s.stats.bestId>=0&&ITEMS[s.stats.bestId]?ITEMS[s.stats.bestId]:null;
+  const inv=Object.entries(s.inv||{}).map(([k,e])=>({it:ITEMS[+k],q:e.q})).filter(x=>x.it).sort((a,b)=>b.it.t-a.it.t||b.it.price-a.it.price);
+  let val=0; inv.forEach(x=>val+=x.it.price*x.q);
+  out.innerHTML=`<div class="kv" style="margin:6px 0 10px">${[["Nick",esc(s.nick)],["Money",fmt(s.money)],["Inventory value",fmt(val)],["Free spins",s.free],["Spins",s.stats.spins.toLocaleString("en-US")],["Rebirths",s.rebirths],["Machines",s.unlocked.length+"/50"],["Rarest",best?`<span class="tname t${best.t}">${esc(best.name)}</span>`:"None"],["Ban",banActive(ban)?"BANNED":"No"]].map(([k,v])=>`<div><small>${k}</small><b style="font-size:16px">${v}</b></div>`).join("")}</div>
+    ${inv.slice(0,60).map(x=>`<div class="oitem t${x.it.t}">${art(x.it)}<span><span class="tname">${esc(x.it.name)}</span> x${x.q}</span><span class="v">${fmt(x.it.price*x.q)}</span></div>`).join("")||'<span class="muted">Empty inventory.</span>'}`;
+}
+
 /* ---------- startup ---------- */
 (async()=>{
   const cfg=window.FIREBASE_CONFIG;
@@ -899,10 +1091,13 @@ document.addEventListener("click",async e=>{
     document.querySelector("#loading .ring").hidden=true; return;
   }
   try{
-    net=await import(MOCK?"./net-mock.js?v=6":"./net-firebase.js?v=6");
+    net=await import(MOCK?"./net-mock.js?v=7":"./net-firebase.js?v=7");
     $("loadMsg").textContent="Signing in…";
     ME=await net.init();
     await net.serverNow().catch(()=>{});
+    const ban=await net.getBan().catch(()=>null);
+    if(banActive(ban)){ $("loading").hidden=true; showBlock("ban","🚫 Banned",banText(ban),false); return; }
+    net.watchConfig(onConfig);
     $("loadMsg").textContent="Loading your save…";
     const cloud=await net.loadSave().catch(()=>null), local=loadLocal();
     let s=cloud;

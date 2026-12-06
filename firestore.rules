@@ -12,11 +12,35 @@ service cloud.firestore {
       return exists(p) && get(p).data.status == 'accepted';
     }
     function okMoney(o) { return o.money is int && o.money >= 0 && o.items is map; }
+    // Owners: whoever owns the nickname AbtinOwner, AbtinOwner_2 or AbtinOwner_3.
+    function ownsNick(n) {
+      let p = /databases/$(database)/documents/nicknames/$(n);
+      return exists(p) && get(p).data.uid == request.auth.uid;
+    }
+    function isAdmin() { return signedIn() && (ownsNick('abtinowner') || ownsNick('abtinowner_2') || ownsNick('abtinowner_3')); }
+    function notBanned() {
+      let b = /databases/$(database)/documents/bans/$(request.auth.uid);
+      return !exists(b) || get(b).data.until < request.time;
+    }
+
+    match /config/{id} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+    match /bans/{uid} {
+      allow read: if signedIn() && (me() == uid || isAdmin());
+      allow write: if isAdmin();
+    }
+    // Owner commands (give money, items, kick...). Only owners can send; only the player can read and delete theirs.
+    match /inbox/{uid}/cmds/{cid} {
+      allow create: if isAdmin();
+      allow read, delete: if signedIn() && me() == uid;
+    }
 
     // Your full game save. Only you can read or write it.
     match /saves/{uid} {
-      allow read: if signedIn() && me() == uid;
-      allow create, update: if signedIn() && me() == uid
+      allow read: if signedIn() && (me() == uid || isAdmin());
+      allow create, update: if signedIn() && me() == uid && notBanned()
         && request.resource.data.data is string && request.resource.data.data.size() < 900000;
     }
 
@@ -34,7 +58,8 @@ service cloud.firestore {
     // and only with a nickname they really own.
     match /users/{uid} {
       allow read: if signedIn();
-      allow create, update: if signedIn() && me() == uid
+      allow create, update: if signedIn() && me() == uid && notBanned()
+        && (request.resource.data.get('owner', false) == false || isAdmin())
         && request.resource.data.lastSeen == request.time
         && request.resource.data.nickLower is string
         && exists(/databases/$(database)/documents/nicknames/$(request.resource.data.nickLower))
@@ -52,17 +77,22 @@ service cloud.firestore {
     // Global rare-item announcements. Anyone signed in can read; you can only post as yourself.
     match /announcements/{id} {
       allow read: if signedIn();
-      allow create: if signedIn() && request.resource.data.uid == me()
+      allow create: if signedIn() && notBanned() && request.resource.data.uid == me()
         && request.resource.data.at == request.time
+        && (request.resource.data.get('owner', false) == false || isAdmin())
         && request.resource.data.tier is int && request.resource.data.tier >= 4 && request.resource.data.tier <= 9
         && request.resource.data.nick is string && request.resource.data.nick.size() <= 16
-        && request.resource.data.keys().hasOnly(['uid', 'nick', 'itemId', 'tier', 'odds', 'machine', 'value', 'at']);
+        && request.resource.data.keys().hasOnly(['uid', 'nick', 'itemId', 'tier', 'odds', 'machine', 'value', 'at', 'owner']);
+      // Owner global messages
+      allow create: if isAdmin() && request.resource.data.uid == me() && request.resource.data.kind == 'msg'
+        && request.resource.data.text is string && request.resource.data.text.size() <= 200
+        && request.resource.data.at == request.time;
     }
 
     // Trade invites. The receiver's "trade invites from" setting is checked here too.
     match /tradeInvites/{id} {
       allow read: if signedIn() && (resource.data.from == me() || resource.data.to == me());
-      allow create: if signedIn() && request.resource.data.from == me() && request.resource.data.to != me()
+      allow create: if signedIn() && notBanned() && request.resource.data.from == me() && request.resource.data.to != me()
         && request.resource.data.status == 'pending' && request.resource.data.at == request.time
         && (get(/databases/$(database)/documents/users/$(request.resource.data.to)).data.tradeFrom == 'all'
             || (get(/databases/$(database)/documents/users/$(request.resource.data.to)).data.tradeFrom == 'friends'
