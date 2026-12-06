@@ -1,0 +1,69 @@
+// Pretend online layer for testing: open index.html?mock in two tabs of the same browser
+// and they act like two players. Data lives in this browser's localStorage only.
+const P = "mockdb:";
+let uid = sessionStorage.getItem("mockuid");
+if (!uid){ uid = "u" + Math.random().toString(36).slice(2, 10); sessionStorage.setItem("mockuid", uid); }
+const watchers = new Set();
+const get = path => { try { const v = localStorage.getItem(P + path); return v ? JSON.parse(v) : null; } catch(e){ return null; } };
+const put = (path, v) => { localStorage.setItem(P + path, JSON.stringify(v)); notify(); };
+const del = path => { localStorage.removeItem(P + path); notify(); };
+const list = col => { const out = []; for (let i = 0; i < localStorage.length; i++){ const k = localStorage.key(i); if (k.startsWith(P + col + "/")){ const id = k.slice((P + col + "/").length); if (!id.includes("/")) out.push({ id, ...JSON.parse(localStorage.getItem(k)) }); } } return out; };
+function notify(){ for (const w of watchers) w(); }
+window.addEventListener("storage", e => { if (e.key && e.key.startsWith(P)) notify(); });
+function watch(compute, cb){
+  let last = "";
+  const run = () => { const v = compute(); const j = JSON.stringify(v); if (j !== last){ last = j; cb(v); } };
+  watchers.add(run); setTimeout(run, 0);
+  return () => watchers.delete(run);
+}
+const newId = () => Math.random().toString(36).slice(2, 12);
+const now = () => Date.now();
+const lag = () => new Promise(r => setTimeout(r, 30));
+
+export const SERVER_TIME = () => now();
+export async function init(){ await lag(); return { uid, google: false, email: "" }; }
+export const myUid = () => uid;
+export async function loadSave(){ const s = get("saves/" + uid); return s ? JSON.parse(s.data) : null; }
+export async function writeSave(state){ put("saves/" + uid, { data: JSON.stringify(state), updated: now() }); }
+export async function nickOwner(nick){ const s = get("nicknames/" + nick.toLowerCase()); return s ? s.uid : null; }
+export async function claimNick(nick, oldNick){
+  const cur = get("nicknames/" + nick.toLowerCase());
+  if (cur && cur.uid !== uid) return "taken";
+  put("nicknames/" + nick.toLowerCase(), { uid, nick });
+  if (oldNick && oldNick.toLowerCase() !== nick.toLowerCase()) del("nicknames/" + oldNick.toLowerCase());
+  return "ok";
+}
+export async function publish(pub){ put("users/" + uid, { ...(get("users/" + uid) || {}), ...pub, lastSeen: now() }); }
+export async function serverNow(){ return now(); }
+export const serverNowSync = () => now();
+export async function countOnline(){ return list("users").filter(u => u.lastSeen > now() - 70000).length; }
+export async function listOnline(){ return list("users").filter(u => u.lastSeen > now() - 70000).sort((a, b) => b.lastSeen - a.lastSeen); }
+export async function getUser(id){ const u = get("users/" + id); return u ? { id, ...u } : null; }
+export async function findByNick(nick){ const o = await nickOwner(nick.trim()); return o ? getUser(o) : null; }
+export async function searchNick(prefix){ const p = prefix.toLowerCase(); return list("users").filter(u => (u.nickLower || "").startsWith(p)).slice(0, 20); }
+export async function leaderboard(field){ return list("users").sort((a, b) => (b[field] || 0) - (a[field] || 0)).slice(0, 50); }
+export async function announce(a){ put("announcements/" + newId(), { ...a, uid, at: now() }); }
+export function watchAnnouncements(cb){ return watch(() => list("announcements").sort((a, b) => b.at - a.at).slice(0, 40), cb); }
+export async function sendInvite(to, fromNick, toNick){ const id = newId(); put("tradeInvites/" + id, { from: uid, to, fromNick, toNick, status: "pending", at: now(), trade: "" }); return id; }
+export function watchInvites(cb){ return watch(() => { const all = list("tradeInvites"); return { incoming: all.filter(i => i.to === uid), outgoing: all.filter(i => i.from === uid) }; }, cb); }
+export async function setInvite(id, patch){ const c = get("tradeInvites/" + id); if (c) put("tradeInvites/" + id, { ...c, ...patch }); }
+export async function deleteInvite(id){ del("tradeInvites/" + id); }
+export async function createTrade(a, b, aNick, bNick){
+  const id = newId();
+  put("trades/" + id, { a, b, members: [a, b], aNick, bNick, offerA: { items: {}, money: 0 }, offerB: { items: {}, money: 0 }, confA: false, confB: false, appliedA: false, appliedB: false, status: "open", created: now(), cdAt: null });
+  return id;
+}
+export function watchTrade(tid, cb){ return watch(() => { const t = get("trades/" + tid); return t ? { id: tid, ...t } : null; }, cb); }
+export async function getTrade(tid){ const t = get("trades/" + tid); return t ? { id: tid, ...t } : null; }
+export async function updateTrade(tid, patch){ const c = get("trades/" + tid); if (!c) return; const p = { ...patch }; if (p.cdAt === "SERVER") p.cdAt = now(); put("trades/" + tid, { ...c, ...p }); }
+export async function finishTrade(tid){ const t = get("trades/" + tid); if (!t || t.status !== "countdown" || !t.confA || !t.confB) return false; put("trades/" + tid, { ...t, status: "done" }); return true; }
+export async function myTrades(){ return list("trades").filter(t => t.members.includes(uid)); }
+const pairId = (x, y) => [x, y].sort().join("_");
+export async function sendFriend(to){ put("friendships/" + pairId(uid, to), { members: [uid, to], from: uid, to, status: "pending", at: now() }); }
+export function watchFriends(cb){ return watch(() => list("friendships").filter(f => f.members.includes(uid)), cb); }
+export async function acceptFriend(pid){ const c = get("friendships/" + pid); if (c) put("friendships/" + pid, { ...c, status: "accepted" }); }
+export async function removeFriend(pid){ del("friendships/" + pid); }
+export async function linkGoogle(){ return { ok: false, code: "mock-mode" }; }
+export async function signInGoogle(){ return { ok: false, code: "mock-mode" }; }
+export async function signOut(){ sessionStorage.removeItem("mockuid"); }
+export const isMock = true;

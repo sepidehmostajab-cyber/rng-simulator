@@ -1,0 +1,124 @@
+rules_version = '2';
+// Security rules for RNG Simulator. Paste this whole file into
+// Firebase console → Firestore Database → Rules, then press Publish.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function pairId(x, y) { return x < y ? x + '_' + y : y + '_' + x; }
+    function isFriend(other) {
+      let p = /databases/$(database)/documents/friendships/$(pairId(me(), other));
+      return exists(p) && get(p).data.status == 'accepted';
+    }
+    function okMoney(o) { return o.money is int && o.money >= 0 && o.items is map; }
+
+    // Your full game save. Only you can read or write it.
+    match /saves/{uid} {
+      allow read: if signedIn() && me() == uid;
+      allow create, update: if signedIn() && me() == uid
+        && request.resource.data.data is string && request.resource.data.data.size() < 900000;
+    }
+
+    // One document per nickname, so two players can never have the same name.
+    match /nicknames/{name} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.uid == me()
+        && name.matches('^[a-z0-9_]{3,16}$') && request.resource.data.nick.lower() == name;
+      allow update: if signedIn() && resource.data.uid == me() && request.resource.data.uid == me()
+        && request.resource.data.nick.lower() == name;
+      allow delete: if signedIn() && resource.data.uid == me();
+    }
+
+    // Public profile (leaderboards, online list, profiles). Only the owner can write,
+    // and only with a nickname they really own.
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && me() == uid
+        && request.resource.data.lastSeen == request.time
+        && request.resource.data.nickLower is string
+        && exists(/databases/$(database)/documents/nicknames/$(request.resource.data.nickLower))
+        && get(/databases/$(database)/documents/nicknames/$(request.resource.data.nickLower)).data.uid == me()
+        && request.resource.data.money is int && request.resource.data.money >= 0
+        && request.resource.data.tradeFrom in ['all', 'friends', 'none'];
+    }
+
+    // Used to read the server's clock (daily rewards).
+    match /time/{uid} {
+      allow read: if signedIn() && me() == uid;
+      allow write: if signedIn() && me() == uid && request.resource.data.t == request.time;
+    }
+
+    // Global rare-item announcements. Anyone signed in can read; you can only post as yourself.
+    match /announcements/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.uid == me()
+        && request.resource.data.at == request.time
+        && request.resource.data.tier is int && request.resource.data.tier >= 4 && request.resource.data.tier <= 9
+        && request.resource.data.nick is string && request.resource.data.nick.size() <= 16
+        && request.resource.data.keys().hasOnly(['uid', 'nick', 'itemId', 'tier', 'odds', 'machine', 'value', 'at']);
+    }
+
+    // Trade invites. The receiver's "trade invites from" setting is checked here too.
+    match /tradeInvites/{id} {
+      allow read: if signedIn() && (resource.data.from == me() || resource.data.to == me());
+      allow create: if signedIn() && request.resource.data.from == me() && request.resource.data.to != me()
+        && request.resource.data.status == 'pending' && request.resource.data.at == request.time
+        && (get(/databases/$(database)/documents/users/$(request.resource.data.to)).data.tradeFrom == 'all'
+            || (get(/databases/$(database)/documents/users/$(request.resource.data.to)).data.tradeFrom == 'friends'
+                && isFriend(request.resource.data.to)));
+      allow update: if signedIn() && resource.data.to == me()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'trade'])
+        && request.resource.data.status in ['accepted', 'declined'];
+      allow delete: if signedIn() && (resource.data.from == me() || resource.data.to == me());
+    }
+
+    // Trades. Each player can only change their own offer and confirmation.
+    // Changing an offer must reset both confirmations. "done" only after the 5 second countdown.
+    match /trades/{tid} {
+      function d() { return request.resource.data; }
+      function o() { return resource.data; }
+      function chg() { return d().diff(o()).affectedKeys(); }
+      function statusOk() {
+        return d().status in ['open', 'countdown', 'done', 'cancelled']
+          && (d().status != 'countdown' || o().status == 'countdown' || (o().status == 'open' && d().confA == true && d().confB == true && d().cdAt == request.time))
+          && (d().status != 'done' || o().status == 'done'
+              || (o().status == 'countdown' && o().confA == true && o().confB == true && request.time > o().cdAt + duration.value(4, 's')));
+      }
+      function offersLocked() { return !chg().hasAny(['offerA', 'offerB']) || o().status == 'open'; }
+      function editA() {
+        return chg().hasOnly(['offerA', 'confA', 'confB', 'appliedA', 'status', 'cdAt'])
+          && (!chg().hasAny(['confB']) || d().confB == false)
+          && (!chg().hasAny(['offerA']) || (d().confA == false && d().confB == false))
+          && okMoney(d().offerA);
+      }
+      function editB() {
+        return chg().hasOnly(['offerB', 'confA', 'confB', 'appliedB', 'status', 'cdAt'])
+          && (!chg().hasAny(['confA']) || d().confA == false)
+          && (!chg().hasAny(['offerB']) || (d().confA == false && d().confB == false))
+          && okMoney(d().offerB);
+      }
+      function stillOpen() { return !(o().status in ['done', 'cancelled']) || chg().hasOnly(['appliedA', 'appliedB']); }
+
+      allow read: if signedIn() && me() in resource.data.members;
+      allow create: if signedIn() && d().b == me() && d().a != me() && d().members == [d().a, d().b]
+        && d().status == 'open' && d().confA == false && d().confB == false
+        && d().appliedA == false && d().appliedB == false
+        && okMoney(d().offerA) && okMoney(d().offerB) && d().offerA.money == 0 && d().offerB.money == 0;
+      allow update: if signedIn() && me() in o().members && stillOpen() && statusOk() && offersLocked()
+        && ((me() == o().a && editA()) || (me() == o().b && editB()));
+    }
+
+    // Friends. Either player can remove the friendship; only the receiver can accept.
+    match /friendships/{pid} {
+      allow read: if signedIn() && me() in resource.data.members;
+      allow create: if signedIn() && request.resource.data.from == me() && request.resource.data.to != me()
+        && request.resource.data.members.hasAll([me(), request.resource.data.to]) && request.resource.data.members.size() == 2
+        && request.resource.data.status == 'pending' && pid == pairId(me(), request.resource.data.to);
+      allow update: if signedIn() && resource.data.to == me()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && request.resource.data.status == 'accepted';
+      allow delete: if signedIn() && me() in resource.data.members;
+    }
+  }
+}

@@ -1,0 +1,354 @@
+/* ===== RNG SIMULATOR — GAME LOGIC (pure, no DOM) ===== */
+var G = (function(){
+"use strict";
+const TIERS = [
+  {k:"common",     n:"Common",       p:.5,    a:0,   v:2,     c:"#b7bccf"},
+  {k:"uncommon",   n:"Uncommon",     p:.25,   a:.4,  v:8,     c:"#4ade80"},
+  {k:"rare",       n:"Rare",         p:.06,   a:.8,  v:40,    c:"#38bdf8"},
+  {k:"epic",       n:"Epic",         p:.012,  a:1.2, v:300,   c:"#b65cff"},
+  {k:"legendary",  n:"Legendary",    p:1e-3,  a:1.6, v:3500,  c:"#ffc53d"},
+  {k:"mythical",   n:"Mythical",     p:8e-5,  a:2.0, v:5e4,   c:"#ff3b4f"},
+  {k:"divine",     n:"Divine",       p:5e-6,  a:2.4, v:9e5,   c:"#fff3a8"},
+  {k:"secret",     n:"Secret",       p:1e-7,  a:2.8, v:1e7,   c:"#ff7ad9"},
+  {k:"impossible", n:"Impossible",   p:1e-10, a:1.2, v:1e10,  c:"#ff00c8"},
+  {k:"undiscovered",n:"Undiscovered",p:1e-13, a:1.2, v:1e12,  c:"#18ffd1"}
+];
+const PRICE_EDGE = 1.2;          // on average a spin pays back 1.2x its price (jackpot tiers not counted)
+const PITY_SPINS = 150;
+const BASE_CAPACITY = 1000, CAP_PER_REBIRTH = 500;
+const REBIRTH_LUCK = 0.5;        // +50% luck per rebirth
+
+/* ---------- seeded PRNG for content generation ---------- */
+function mulberry(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+
+/* ---------- items ---------- */
+const WORDS = [
+  [["Dusty","Plain","Old","Tiny","Bent","Soggy","Grey","Rusty","Cracked","Lost"],["Pebble","Button","Sock","Spoon","Coin","Stick","Cork","Nail","Leaf","Brick","Marble","Paperclip"]],
+  [["Shiny","Lucky","Bouncy","Mossy","Polished","Fuzzy","Bright","Minty","Sturdy"],["Acorn","Feather","Shell","Key","Charm","Dice","Ribbon","Bell","Clover","Badge"]],
+  [["Azure","Frosted","Glowing","Silver","Crystal","Storm","Tidal","Sapphire"],["Orb","Compass","Lantern","Amulet","Prism","Scroll","Gear","Totem","Ring"]],
+  [["Arcane","Shadow","Void-Touched","Ember","Twilight","Phantom","Runic","Nebula"],["Blade","Crown","Grimoire","Mask","Relic","Sigil","Chalice","Talisman"]],
+  [["Golden","Ancient","Royal","Solar","Dragon","Titan","Phoenix"],["Idol","Scepter","Egg","Throne Shard","Medallion","Horn","Crest","Heart"]],
+  [["Blood","Inferno","Abyssal","Cursed","Eclipse","Chaos"],["Moon","Eye","Fang","Core","Rune","Star","Gate","Crown"]],
+  [["Celestial","Seraphic","Holy","Radiant","Eternal","Halo"],["Wing","Light","Tear","Spark","Feather","Bloom","Choir"]],
+  [["Hidden","Forbidden","Glitched","Encrypted","Whispering"],["Code","Door","Signal","Cipher","Archive","Echo"]],
+  [["Impossible","Paradox","Infinite","Zero"],["Singularity","Clock","Universe","Equation","Dream"]],
+  [["???","Nameless","Unseen","Unwritten"],["Thing","Fragment","Shape","Whisper"]]
+];
+const COUNTS = [40,34,30,28,24,22,18,14,8,5];
+const SHAPES = ["gem","orb","star","crystal","coin","crown","shard","heart","moon","bolt","ring","cube"];
+const LORE = [
+  "Found at the bottom of a forgotten drawer.","Nobody knows who made it.","It hums quietly at night.",
+  "Smells faintly of rain.","Older than it looks.","Collectors argue about this one.","Warm to the touch.",
+  "Said to bring good luck.","It keeps changing color.","Was once owned by a king.","Might be alive.",
+  "Do not look at it for too long.","It remembers every spin.","Glows brighter when you win."
+];
+const ITEMS = [];
+(function build(){
+  for(let t=0;t<TIERS.length;t++){
+    const r = mulberry(1000+t*77), [adj,noun]=WORDS[t], used=new Set(), list=[];
+    let guard=0;
+    while(list.length<COUNTS[t] && guard++<5000){
+      const nm = adj[Math.floor(r()*adj.length)]+" "+noun[Math.floor(r()*noun.length)];
+      if(used.has(nm)) continue; used.add(nm);
+      list.push({nm, f:0.6+r()*1.0, shape:SHAPES[Math.floor(r()*SHAPES.length)], hue:Math.floor(r()*360), lore:LORE[Math.floor(r()*LORE.length)]});
+    }
+    // weights ∝ 1/f, price ∝ f, scaled so the tier's average value stays TIERS[t].v
+    const Z = list.reduce((s,x)=>s+1/x.f,0), c = Z/list.length;
+    list.forEach((x,i)=>{
+      ITEMS.push({id:ITEMS.length, t, name:x.nm, shape:x.shape, hue:x.hue, desc:x.lore,
+        w:(1/x.f)/Z, price:Math.max(1,Math.round(TIERS[t].v*x.f*c)), ex:false});
+    });
+  }
+  const EX = [
+    ["Weekly Star",4,"star",50],["Calendar Crown",5,"crown",280],["Sunday Sun",5,"orb",40],["Loyal Heart",4,"heart",330],
+    ["Rebirth Crest I",5,"crest",190],["Rebirth Crest II",6,"crest",160],["Rebirth Crest III",6,"crest",120],["Rebirth Crest IV",7,"crest",90],["Rebirth Crest V",7,"crest",300]
+  ];
+  EX.forEach(([nm,t,shape,hue])=>ITEMS.push({id:ITEMS.length,t,name:nm,shape:shape==="crest"?"crown":shape,hue,desc:"Exclusive. Cannot be rolled from machines.",w:0,price:Math.round(TIERS[t].v*1.5),ex:true}));
+})();
+const BY_TIER = TIERS.map((_,t)=>ITEMS.filter(i=>i.t===t && !i.ex));
+const DAILY_EX = ["Weekly Star","Calendar Crown","Sunday Sun","Loyal Heart"].map(n=>ITEMS.find(i=>i.name===n).id);
+const CREST = [1,2,3,4,5].map(k=>ITEMS.find(i=>i.name==="Rebirth Crest "+["I","II","III","IV","V"][k-1]).id);
+
+/* ---------- odds ---------- */
+function tierDist(luck){
+  const w = TIERS.map(t=>t.p*Math.pow(luck,t.a)), s = w.reduce((a,b)=>a+b,0);
+  return w.map(x=>x/s);
+}
+function niceRound(x){ if(x<100) return Math.round(x); const e=Math.pow(10,Math.floor(Math.log10(x))-1); return Math.round(x/e)*e; }
+
+/* ---------- machines ---------- */
+const MNAMES = ["Classic","Wooden Wheel","Old Classic","Copper Coil","Lucky Clover","Bronze Bell","Golden","Candy Crank","Arcade Neon","Ocean Pearl",
+  "Diamond","Frostbite","Jungle Drum","Thunder Box","Volcano","Corrupted","Pixel Storm","Crystal Cave","Clockwork","Shadow Lantern",
+  "Galaxy","Nebula Drift","Solar Flare","Comet Chaser","Black Ice","VOID","Abyss Engine","Dragon Hoard","Phantom Opera","Titan Forge",
+  "Quantum Loop","Rainbow Rift","Hyperdrive","Celestial Choir","GODLIKE","Omega Core","Dimension Gate","Starforger","Time Breaker","UNKNOWN",
+  "Glitchwave","Eclipse Throne","Infinity Spiral","Multiverse","Paradox Prism","Reborn Altar","Ascension","Eternal Furnace","Oblivion","THE IMPOSSIBLE"];
+const MLUCK = [1,1.5,2,2.5,3,4,5,6,7,8,10,12,14,17,20,25,30,35,40,45,50,60,70,80,90,100,125,150,175,200,250,300,350,400,500,600,700,800,900,1000,1250,1500,2000,2500,3000,4000,5000,6500,8000,10000];
+const ANIMS = ["reel","wheel","flip","pulse","glitch","orbit","drop","bounce"];
+const MACHINES = MNAMES.map((name,i)=>{
+  const luck = MLUCK[i], d = tierDist(luck);
+  let ev = 0; for(let t=0;t<8;t++) ev += d[t]*TIERS[t].v;
+  const price = niceRound(ev/PRICE_EDGE);
+  return {i, name, luck, price, unlock: i===0?0:niceRound(price*12), rebirth: i>=45? i-44 : 0,
+    hue:(i*47+260)%360, hue2:(i*47+320)%360, anim:ANIMS[i%ANIMS.length], frame:["round","square","hex"][i%3]};
+});
+
+/* ---------- random ---------- */
+let rand = function(){
+  if (typeof crypto!=="undefined" && crypto.getRandomValues){
+    const a = new Uint32Array(2); crypto.getRandomValues(a);
+    return (a[0]*2097152 + (a[1]>>>11)) / 9007199254740992;  // 53-bit
+  }
+  return Math.random();
+};
+function setRand(f){ rand=f; }
+
+function pickTier(dist, minTier){
+  let total=0; for(let t=minTier;t<dist.length;t++) total+=dist[t];
+  let x = rand()*total;
+  for(let t=minTier;t<dist.length;t++){ x-=dist[t]; if(x<0) return t; }
+  return dist.length-1;
+}
+function pickItem(t){
+  const list = BY_TIER[t]; let x=rand();
+  for(const it of list){ x-=it.w; if(x<0) return it; }
+  return list[list.length-1];
+}
+
+/* ---------- state ---------- */
+function newState(nick){
+  return {v:1, id:(typeof crypto!=="undefined"&&crypto.randomUUID)?crypto.randomUUID():String(Date.now())+Math.random().toString(16).slice(2),
+    nick, created:Date.now(), money:0, free:10, inv:{}, found:{}, machine:0, unlocked:[0],
+    pity:{}, rebirths:0, ach:{}, titles:["Newbie"], title:"Newbie", avatar:0,
+    stats:{spins:0, earned:0, sold:0, best:-1, bestId:-1, emergency:0, trades:0},
+    daily:{last:null, day:0, streak:0}, boost:{mult:1, until:0}, lastEmergency:0, collRewards:[],
+    auto:{stop:6, sell:[true,false,false,false,false,false,false,false,false,false]},
+    settings:{music:.35, sfx:.7, mute:false, shake:true, reduce:false, theme:"purple", annSound:true, tradeFrom:"all"},
+    escrow:null, tradeLog:[]};
+}
+function baseOdds(id){ const it=ITEMS[id]; if(!it) return 0; const d=tierDist(1)[it.t]; return it.ex? 1/d : 1/(d*it.w); }
+function rebirthCost(n){ return 1e6*Math.pow(5,n); }
+function collectionPct(s){ const all=ITEMS.length; return Object.keys(s.found).length/all; }
+const COLL_MILESTONES = [[.1,"+5% luck"],[.25,"+5% luck"],[.5,"+10% luck"],[.75,"+10% luck"],[1,"+25% luck"]];
+const COLL_BONUS = [.05,.05,.10,.10,.25];
+function collBonus(s){ let b=0; s.collRewards.forEach(i=>b+=COLL_BONUS[i]); return b; }
+function boostMult(s,now){ return s.boost && s.boost.until>now ? s.boost.mult : 1; }
+function luckBonus(s,now){ return (1+REBIRTH_LUCK*s.rebirths)*(1+collBonus(s))*boostMult(s,now); }
+function effLuck(s,m,now){ return MACHINES[m].luck*luckBonus(s,now); }
+function capacity(s){ return BASE_CAPACITY + CAP_PER_REBIRTH*s.rebirths; }
+function invCount(s){ let n=0; for(const k in s.inv) n+=s.inv[k].q; return n; }
+function pityTier(dist){ // lowest tier whose "this or better" chance is at most 1 in 30
+  let tail=0; const tails=[];
+  for(let t=dist.length-1;t>=0;t--){ tail+=dist[t]; tails[t]=tail; }
+  for(let t=1;t<dist.length;t++) if(tails[t]<=1/30) return t;
+  return dist.length-1;
+}
+function addItem(s,id,now){
+  const k=String(id);
+  if(!s.inv[k]) s.inv[k]={q:0, at:now, fav:false, lock:false};
+  s.inv[k].q++; s.inv[k].at=now;
+  s.found[k]=(s.found[k]||0)+1;
+  const it=ITEMS[id];
+  if(it.t>s.stats.best || (it.t===s.stats.best && it.price>(ITEMS[s.stats.bestId]||{price:0}).price)){ s.stats.best=it.t; s.stats.bestId=id; }
+}
+function canAfford(s,m){ return (s.free>0 && s.unlocked.includes(m)) || (s.unlocked.includes(m) && s.money>=MACHINES[m].price); }
+function cheapestOpen(s){ return Math.min(...s.unlocked.map(m=>MACHINES[m].price)); }
+function isBankrupt(s){ return s.free<=0 && s.money<cheapestOpen(s) && invCount(s)===0; }
+
+/* one spin: returns {ok, reason, item, tier, cost, pity, autoSold, full} — mutates state */
+function spin(s, now, opts){
+  opts=opts||{};
+  const m=s.machine, M=MACHINES[m];
+  if(!s.unlocked.includes(m)) return {ok:false, reason:"locked"};
+  let cost=0, usedFree=false;
+  if(opts.emergency){ if(m!==0) return {ok:false,reason:"emergency only on Classic"}; }
+  else if(s.free>0){ s.free--; usedFree=true; }
+  else if(s.money>=M.price){ s.money-=M.price; cost=M.price; }
+  else return {ok:false, reason:"money"};
+  const dist=tierDist(effLuck(s,m,now)), pt=pityTier(dist);
+  const pc=(s.pity[m]||0);
+  const guaranteed = pc+1>=PITY_SPINS;
+  const t = pickTier(dist, guaranteed?pt:0);
+  const it = pickItem(t);
+  s.pity[m] = t>=pt ? 0 : pc+1;
+  s.stats.spins++;
+  if(m===0 && dist[t]*it.w<=1e-4) s.ach_lucky=true;
+  addItem(s,it.id,now);
+  let autoSold=false, full=false;
+  const k=String(it.id);
+  if(invCount(s)>capacity(s) && !s.inv[k].lock){ full=true; }
+  if((opts.autoSell && s.auto.sell[t] && !s.inv[k].lock && !s.inv[k].fav) || full){ sell(s,it.id,1); autoSold=true; }
+  return {ok:true, item:it, tier:t, cost, usedFree, guaranteed, pityTier:pt, autoSold, full};
+}
+function sell(s,id,qty){
+  const k=String(id), e=s.inv[k]; if(!e || e.lock) return 0;
+  qty=Math.min(qty,e.q); if(qty<=0) return 0;
+  const gain=ITEMS[id].price*qty;
+  e.q-=qty; if(e.q<=0) delete s.inv[k];
+  s.money+=gain; s.stats.earned+=gain; s.stats.sold+=qty;
+  return gain;
+}
+function sellAll(s, filterFn){
+  let gain=0;
+  for(const k of Object.keys(s.inv)){ const e=s.inv[k]; if(e.lock||e.fav) continue; if(filterFn && !filterFn(ITEMS[+k])) continue; gain+=sell(s,+k,e.q); }
+  return gain;
+}
+function invValue(s){ let v=0; for(const k in s.inv) v+=ITEMS[+k].price*s.inv[k].q; return v; }
+function unlockMachine(s,m){
+  const M=MACHINES[m];
+  if(s.unlocked.includes(m)) return {ok:false,reason:"already"};
+  if(s.rebirths<M.rebirth) return {ok:false,reason:"rebirth"};
+  if(s.money<M.unlock) return {ok:false,reason:"money"};
+  s.money-=M.unlock; s.unlocked.push(m); return {ok:true};
+}
+function emergencySpin(s,now){
+  if(!isBankrupt(s)) return {ok:false,reason:"not bankrupt"};
+  if(now-s.lastEmergency<30000) return {ok:false,reason:"cooldown", wait:Math.ceil((30000-(now-s.lastEmergency))/1000)};
+  s.lastEmergency=now; s.stats.emergency++; s.machine=0;
+  return spin(s,now,{emergency:true});
+}
+function rebirth(s){
+  const need=rebirthCost(s.rebirths);
+  if(s.money<need) return {ok:false};
+  s.rebirths++;
+  // reset: money, inventory (locked items are kept), unlocked machines, pity
+  const kept={}; for(const k in s.inv) if(s.inv[k].lock) kept[k]=s.inv[k];
+  s.inv=kept; s.money=0; s.unlocked=[0]; s.machine=0; s.pity={}; s.free=Math.max(s.free,10);
+  const titles=["Reborn","Twice Reborn","Thrice Reborn","Ascended","Eternal"];
+  if(s.rebirths<=5){ const tt=titles[s.rebirths-1]; if(!s.titles.includes(tt)) s.titles.push(tt); addItem(s,CREST[s.rebirths-1],Date.now()); }
+  else { const tt="Reborn x"+s.rebirths; if(!s.titles.includes(tt)) s.titles.push(tt); }
+  return {ok:true};
+}
+
+/* daily rewards — uses the device date (server time comes with online play) */
+function dayKey(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+function bestOpenPrice(s){ return Math.max(...s.unlocked.map(m=>MACHINES[m].price)); }
+const DAILY = [
+  {txt:"5 free spins", give:(s)=>{s.free+=5}},
+  {txt:"Money: 20 spins of your best machine", give:(s)=>{const g=bestOpenPrice(s)*20; s.money+=g; s.stats.earned+=g}},
+  {txt:"2x luck for 10 minutes", give:(s,now)=>{s.boost={mult:2,until:now+600000}}},
+  {txt:"10 free spins", give:(s)=>{s.free+=10}},
+  {txt:"Money: 50 spins of your best machine", give:(s)=>{const g=bestOpenPrice(s)*50; s.money+=g; s.stats.earned+=g}},
+  {txt:"3x luck for 15 minutes", give:(s,now)=>{s.boost={mult:3,until:now+900000}}},
+  {txt:"Exclusive item + 15 free spins", give:(s,now)=>{s.free+=15; addItem(s,DAILY_EX[Math.floor(s.daily.streak/7)%DAILY_EX.length],now)}}
+];
+function dailyState(s,date){
+  const today=dayKey(date), y=new Date(date); y.setDate(y.getDate()-1);
+  const broken = s.daily.last && s.daily.last!==today && s.daily.last!==dayKey(y);
+  return {canClaim: s.daily.last!==today, day: broken?0:s.daily.day, broken};
+}
+function claimDaily(s,date){
+  const st=dailyState(s,date); if(!st.canClaim) return {ok:false};
+  if(st.broken){ s.daily.day=0; s.daily.streak=0; }
+  const d=s.daily.day; DAILY[d].give(s,date.getTime());
+  s.daily.last=dayKey(date); s.daily.day=(d+1)%7; s.daily.streak++;
+  return {ok:true, day:d};
+}
+
+/* collection rewards */
+function checkCollection(s){
+  const pct=collectionPct(s), got=[];
+  COLL_MILESTONES.forEach(([p],i)=>{ if(pct>=p && !s.collRewards.includes(i)){ s.collRewards.push(i); got.push(i); } });
+  return got;
+}
+
+/* achievements: [id, name, description, test, reward {money, free, title}] */
+const ACH = [
+  ["spin1","First Spin","Spin any machine once.",s=>s.stats.spins>=1,{free:3}],
+  ["spin100","Getting Warmed Up","Spin 100 times.",s=>s.stats.spins>=100,{free:10}],
+  ["spin1k","Spin Addict","Spin 1,000 times.",s=>s.stats.spins>=1000,{free:25}],
+  ["spin10k","10,000 Spins","Spin 10,000 times.",s=>s.stats.spins>=10000,{free:100,title:"Spinmaster"}],
+  ["rare","First Rare Item","Get a Rare item.",s=>s.stats.best>=2,{money:200}],
+  ["epic","First Epic","Get an Epic item.",s=>s.stats.best>=3,{money:1500}],
+  ["leg","First Legendary","Get a Legendary item.",s=>s.stats.best>=4,{money:15000,title:"Legend"}],
+  ["myth","Mythical Moment","Get a Mythical item.",s=>s.stats.best>=5,{free:25}],
+  ["div","Touched by Light","Get a Divine item.",s=>s.stats.best>=6,{free:50,title:"Divine"}],
+  ["secret","Shhh...","Get a Secret item.",s=>s.stats.best>=7,{free:75,title:"Secret Keeper"}],
+  ["imp","The Impossible Discovery","Get an Impossible item.",s=>s.stats.best>=8,{free:200,title:"The Impossible"}],
+  ["und","Into the Unknown","Get an Undiscovered item.",s=>s.stats.best>=9,{free:500,title:"???"}],
+  ["mil","Millionaire","Have $1,000,000 at once.",s=>s.money>=1e6,{free:20,title:"Millionaire"}],
+  ["bil","Billionaire","Have $1,000,000,000 at once.",s=>s.money>=1e9,{free:100,title:"Billionaire"}],
+  ["earn1m","Big Seller","Earn $1,000,000 in total.",s=>s.stats.earned>=1e6,{free:15}],
+  ["lucky","Lucky Player","Get an item rarer than 1 in 10,000 on the Classic machine.",s=>!!s.ach_lucky,{free:30,title:"Lucky"}],
+  ["m10","Machine Collector","Unlock 10 machines.",s=>s.unlocked.length>=10,{free:15}],
+  ["m45","Machine Master","Unlock 45 machines.",s=>s.unlocked.length>=45,{free:60,title:"Machine Master"}],
+  ["reb1","First Rebirth","Rebirth once.",s=>s.rebirths>=1,{free:20}],
+  ["reb5","Five Lives","Rebirth 5 times.",s=>s.rebirths>=5,{free:100}],
+  ["col25","Collector","Discover 25% of all items.",s=>collectionPct(s)>=.25,{free:20,title:"Collector"}],
+  ["col50","Archivist","Discover 50% of all items.",s=>collectionPct(s)>=.5,{free:50}],
+  ["col100","Complete Collector","Discover every item.",s=>collectionPct(s)>=1,{free:500,title:"Completionist"}],
+  ["trade1","First Trade","Complete a trade with another player.",s=>s.stats.trades>=1,{free:10}],
+  ["trade25","Master Trader","Complete 25 trades.",s=>s.stats.trades>=25,{free:50,title:"Master Trader"}],
+  ["daily7","Loyal Spinner","Claim daily rewards 7 days in a row.",s=>s.daily.streak>=7,{free:25}],
+  ["lock","Safety First","Lock an item.",s=>Object.values(s.inv).some(e=>e.lock),{money:50}],
+  ["broke","Back From Zero","Use an emergency spin.",s=>s.stats.emergency>=1,{money:25}]
+];
+function checkAch(s){
+  const got=[];
+  for(const [id,name,,test,rw] of ACH){
+    if(s.ach[id]) continue;
+    if(test(s)){ s.ach[id]=Date.now(); got.push({id,name,rw});
+      if(rw.money){s.money+=rw.money; s.stats.earned+=rw.money}
+      if(rw.free) s.free+=rw.free;
+      if(rw.title && !s.titles.includes(rw.title)) s.titles.push(rw.title);
+    }
+  }
+  return got;
+}
+
+/* ---------- trading escrow (items you offer leave your inventory until the trade ends) ---------- */
+function escrowStart(s,tid){ if(s.escrow && s.escrow.tid!==tid) return false; if(!s.escrow) s.escrow={tid,items:{},money:0}; return true; }
+function escrowAdd(s,id,q){
+  const k=String(id), e=s.inv[k]; if(!s.escrow||!e||e.lock||e.q<q||q<=0) return false;
+  e.q-=q; if(e.q<=0) delete s.inv[k];
+  s.escrow.items[k]=(s.escrow.items[k]||0)+q; return true;
+}
+function escrowRemove(s,id,q){
+  const k=String(id); if(!s.escrow||!(s.escrow.items[k]>=q)||q<=0) return false;
+  s.escrow.items[k]-=q; if(!s.escrow.items[k]) delete s.escrow.items[k];
+  if(!s.inv[k]) s.inv[k]={q:0,at:Date.now(),fav:false,lock:false}; s.inv[k].q+=q; return true;
+}
+function escrowMoney(s,x){
+  x=Math.floor(Number(x)); if(!s.escrow||!isFinite(x)||x<0) return false;
+  const pool=s.money+s.escrow.money; if(x>pool) return false;
+  s.money=pool-x; s.escrow.money=x; return true;
+}
+function escrowReturn(s){ if(!s.escrow) return; for(const k in s.escrow.items) escrowRemove(s,+k,s.escrow.items[k]); s.money+=s.escrow.money; s.escrow=null; }
+function validOffer(o){
+  if(!o||typeof o!=="object") return {items:{},money:0};
+  const items={}; const src=o.items||{};
+  for(const k in src){ const id=+k, q=Math.floor(+src[k]); if(ITEMS[id] && q>0 && q<1e6) items[String(id)]=q; }
+  let money=Math.floor(+o.money||0); if(!isFinite(money)||money<0) money=0;
+  return {items, money};
+}
+function escrowFinish(s,received,partnerNick,now){
+  if(!s.escrow) return false;
+  const gave={items:s.escrow.items, money:s.escrow.money};
+  const got=validOffer(received);
+  for(const k in got.items) for(let i=0;i<got.items[k];i++) addItem(s,+k,now);
+  s.money+=got.money; s.stats.trades++;
+  s.tradeLog.unshift({at:now, with:partnerNick, gave, got}); s.tradeLog=s.tradeLog.slice(0,50);
+  s.escrow=null; return true;
+}
+function offerValue(o){ let v=o.money||0; for(const k in (o.items||{})) v+=(ITEMS[+k]?ITEMS[+k].price:0)*o.items[k]; return v; }
+
+function fmt(n){
+  if(n<1000) return "$"+(Math.round(n*100)/100).toLocaleString("en-US");
+  const u=[[1e15,"Q"],[1e12,"T"],[1e9,"B"],[1e6,"M"],[1e3,"K"]];
+  for(const [v,s] of u) if(n>=v) return "$"+parseFloat((n/v).toFixed(n/v>=100?0:n/v>=10?1:2))+s;
+}
+function oneIn(p){
+  if(p<=0) return "never";
+  const x=1/p;
+  if(x<1.05) return "always";
+  if(x<10) return "1 in "+x.toFixed(1).replace(/\.0$/,"");
+  if(x<1e6) return "1 in "+Math.round(x).toLocaleString("en-US");
+  const u=[[1e15,"quadrillion"],[1e12,"trillion"],[1e9,"billion"],[1e6,"million"]];
+  for(const [v,s] of u) if(x>=v*0.9995) return "1 in "+(x/v).toFixed(x/v>=100?0:1).replace(/\.0$/,"")+" "+s;
+}
+
+return {TIERS,ITEMS,BY_TIER,MACHINES,ACH,DAILY,COLL_MILESTONES,PITY_SPINS,tierDist,pityTier,newState,spin,sell,sellAll,invValue,invCount,capacity,
+  unlockMachine,emergencySpin,isBankrupt,rebirth,rebirthCost,dailyState,claimDaily,checkCollection,checkAch,collectionPct,collBonus,
+  luckBonus,effLuck,boostMult,canAfford,fmt,oneIn,setRand,addItem,dayKey,REBIRTH_LUCK,baseOdds,
+  escrowStart,escrowAdd,escrowRemove,escrowMoney,escrowReturn,escrowFinish,validOffer,offerValue};
+})();
+if (typeof module!=="undefined") module.exports=G;
