@@ -150,9 +150,9 @@ function renderSpin(){
   $("mSelect").innerHTML=S.unlocked.slice().sort((a,b)=>a-b).map(i=>`<option value="${i}" ${i===S.machine?"selected":""}>#${i+1} ${esc(MACHINES[i].name)}</option>`).join("");
   $("orbit").innerHTML=[0,1,2,3,4,5].map(k=>`<span style="transform:rotate(${k*60}deg) translateY(-110px)"></span>`).join("");
   const now=Date.now(), luck=G.effLuck(S,S.machine,now);
-  $("cabStats").innerHTML=`<span class="pill">Price ${fmt(M.price)}</span><span class="pill">Luck ${M.luck}x</span><span class="pill">Your luck ${+luck.toFixed(1)}x</span>`;
+  $("cabStats").innerHTML=`<span class="pill">Price ${M.price===0?"FREE":fmt(M.price)}</span><span class="pill">Luck ${M.luck}x</span><span class="pill">Your luck ${+luck.toFixed(1)}x</span>`;
   updateSpinBtn();
-  const dist=G.tierDist(luck), pt=G.pityTier(dist), pc=S.pity[S.machine]||0;
+  const dist=G.machineDist(S.machine,luck), pt=G.pityTier(dist), pc=S.pity[S.machine]||0;
   $("pityFill").style.width=(pc/PITY_SPINS*100)+"%";
   $("pityTxt").innerHTML=`${pc} / ${PITY_SPINS} spins without <span class="tname t${pt}">${TIERS[pt].n}</span> or better. At ${PITY_SPINS}, your next spin on this machine is guaranteed ${TIERS[pt].n} or better.`;
   $("oddsBody").innerHTML=dist.map((p,t)=>`<tr class="t${t}"><td><span class="tname">${TIERS[t].n}</span></td><td>${oneIn(p)}</td><td>${(p*100<0.01?"<0.01":(p*100).toFixed(2))}%</td></tr>`).join("");
@@ -162,7 +162,7 @@ function renderSpin(){
 }
 function updateSpinBtn(){
   const M=MACHINES[S.machine], free=S.free>0;
-  $("spinBtn").textContent = free ? "SPIN (free)" : "SPIN "+fmt(M.price);
+  $("spinBtn").textContent = M.price===0 ? "SPIN · FREE" : free ? "SPIN (free spin)" : "SPIN "+fmt(M.price);
   $("spinBtn").disabled = spinning || !G.canAfford(S,S.machine);
   $("autoBtn").textContent = autoOn ? "Stop" : "Auto Spin";
   $("autoBtn").className = "btn "+(autoOn?"red":"");
@@ -193,7 +193,7 @@ function doSpin(opts){
   setTimeout(()=>{
     clearInterval(iv); spinning=false;
     const st=$("stage"); st.classList.remove("spinning"); st.classList.add("landed");
-    const it=r.item, dist=G.tierDist(G.effLuck(S,S.machine,now));
+    const it=r.item, dist=G.machineDist(S.machine,G.effLuck(S,S.machine,now));
     slotShow(it, `${TIERS[it.t].n} · ${oneIn(dist[it.t]*it.w)} · ${fmt(it.price)}${r.autoSold?" · auto-sold":""}${r.full?" (inventory full)":""}${r.guaranteed?" · PITY!":""}`);
     recent.unshift({...it,sold:r.autoSold}); recent=recent.slice(0,15); renderRecent();
     sfx("win",it.t);
@@ -260,7 +260,7 @@ document.addEventListener("click",e=>{
 function renderMachines(){
   const now=Date.now();
   $("mgrid").innerHTML=MACHINES.map(M=>{
-    const un=S.unlocked.includes(M.i), dist=G.tierDist(M.luck*G.luckBonus(S,now)), needRb=S.rebirths<M.rebirth;
+    const un=S.unlocked.includes(M.i), dist=G.machineDist(M.i,M.luck*G.luckBonus(S,now)), needRb=S.rebirths<M.rebirth;
     const best=[4,5,6,7].map(t=>`<div class="mrow t${t}"><span class="tname">${TIERS[t].n}</span><b>${oneIn(dist[t])}</b></div>`).join("");
     const all=dist.map((p,t)=>`<div class="mrow t${t}"><span class="tname">${TIERS[t].n}</span><b>${oneIn(p)}</b></div>`).join("");
     let btns;
@@ -270,7 +270,7 @@ function renderMachines(){
     return `<div class="mcard ${M.frame} ${un?"":"locked"} ${S.machine===M.i?"cur":""}" style="--h:${M.hue};--h2:${M.hue2}">
       <span class="mnum">#${M.i+1}</span><div class="mart">${M.anim.toUpperCase()} SPIN</div>
       <h3>${esc(M.name)}</h3>
-      <div class="mrow"><span class="muted">Price per spin</span><b>${fmt(M.price)}</b></div>
+      <div class="mrow"><span class="muted">Price per spin</span><b>${M.price===0?"FREE":fmt(M.price)}</b></div>${M.maxTier<9?`<div class="mrow"><span class="muted">Drops</span><b>Common to ${TIERS[M.maxTier].n} only</b></div>`:""}
       <div class="mrow"><span class="muted">Luck</span><b>${M.luck.toLocaleString("en-US")}x</b></div>
       ${best}
       <details><summary>All odds</summary>${all}</details>
@@ -330,7 +330,7 @@ function itemInfo(id){
   openModal(`<div style="text-align:center" class="t${it.t}">${known?art(it):art(it,true)}<h2 style="margin:8px 0 4px">${known?esc(it.name):"???"}</h2>
     <div class="tname" style="margin-bottom:8px">${TIERS[it.t].n}</div>
     ${known?`<p class="muted">${esc(it.desc)}</p>`:`<p class="muted">Not discovered yet.</p>`}
-    <p>${it.ex?"Exclusive item":"Base odds (Classic, no bonus): <b>"+oneIn(p)+"</b>"}<br>Sells for <b>${known?fmt(it.price):"?"}</b><br>Times obtained: <b>${n}</b></p>
+    <p>${it.ex?"Exclusive item":"Base odds (1x luck): <b>"+oneIn(p)+"</b>"}<br>Sells for <b>${known?fmt(it.price):"?"}</b><br>Times obtained: <b>${n}</b></p>
     <button class="btn acc" data-close>Close</button></div>`);
 }
 
@@ -473,7 +473,7 @@ async function startGame(){
   if(r==="taken"){ $("wMsg").textContent="⚠ "+v+" is already taken. Try another nickname."; $("wMsg").style.color="var(--bad)"; sfx("bad"); return; }
   if(r!=="ok"){ $("wMsg").textContent="Couldn't connect. Check your internet and try again."; $("wMsg").style.color="var(--bad)"; return; }
   S=G.newState(v); S.id=net.myUid(); shownMoney=0; save(); await cloudSave(true); await publishNow(); $("welcome").hidden=true; boot(); startMusic();
-  toast("<b>Welcome, "+esc(v)+"!</b> You have 10 free spins. Good luck!");
+  toast("<b>Welcome, "+esc(v)+"!</b> Classic is free forever, and you have 10 free spins for better machines. Good luck!");
 }
 $("wStart").addEventListener("click",startGame);
 $("wNick").addEventListener("keydown",e=>{ if(e.key==="Enter") startGame(); });
@@ -887,7 +887,7 @@ document.addEventListener("click",async e=>{
     document.querySelector("#loading .ring").hidden=true; return;
   }
   try{
-    net=await import(MOCK?"./net-mock.js":"./net-firebase.js");
+    net=await import(MOCK?"./net-mock.js?v=5":"./net-firebase.js?v=5");
     $("loadMsg").textContent="Signing in…";
     ME=await net.init();
     await net.serverNow().catch(()=>{});

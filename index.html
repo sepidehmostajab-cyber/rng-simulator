@@ -147,7 +147,7 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
         </div>
         <div class="stage" id="stage">
           <div class="orbit" id="orbit"></div>
-          <div class="slot" id="slot"><div class="nm disp">Press SPIN</div><div class="meta">Your first 10 spins are free!</div></div>
+          <div class="slot" id="slot"><div class="nm disp">Press SPIN</div><div class="meta">Classic is always free! Save up to unlock better machines.</div></div>
         </div>
         <div class="cab-foot">
           <button class="btn acc" id="spinBtn">SPIN</button>
@@ -205,7 +205,7 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
 </style>
 <section id="v-machines" class="view" hidden>
   <h1 style="font-size:clamp(28px,4vw,40px)">50 Spin Machines</h1>
-  <p class="muted" style="margin:6px 0 16px">Unlock a machine once, then spin it as much as you want. Higher machines cost more per spin but have much better luck. Free spins work on any machine you've unlocked.</p>
+  <p class="muted" style="margin:6px 0 16px">Unlock a machine once, then spin it as much as you want. Higher machines cost more per spin but have much better luck. Classic is always free, but only drops Common to Epic. Free spins work on the other machines you've unlocked.</p>
   <div class="mgrid" id="mgrid"></div>
 </section>
 
@@ -543,8 +543,13 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
 <canvas id="confetti"></canvas>
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
-<script src="firebase-config.js"></script>
-<script src="logic.js"></script>
-<script type="module" src="app.js"></script>
+<script>
+// If something breaks while loading, show it instead of spinning forever.
+window.addEventListener("error",function(e){var m=document.getElementById("loadMsg"),l=document.getElementById("loading");if(m&&l&&!l.hidden){m.textContent="Error: "+(e.message||"a file didn't load")+". Try Ctrl+F5.";}});
+setTimeout(function(){var m=document.getElementById("loadMsg"),l=document.getElementById("loading");if(m&&l&&!l.hidden&&m.textContent==="Connecting…"){m.innerHTML="Still connecting… If this doesn't go away, press <b>Ctrl+F5</b>.";}},12000);
+</script>
+<script src="firebase-config.js?v=5"></script>
+<script src="logic.js?v=5"></script>
+<script type="module" src="app.js?v=5"></script>
 </body>
 </html>

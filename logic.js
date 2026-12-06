@@ -74,6 +74,11 @@ function tierDist(luck){
   const w = TIERS.map(t=>t.p*Math.pow(luck,t.a)), s = w.reduce((a,b)=>a+b,0);
   return w.map(x=>x/s);
 }
+function machineDist(m, luck){
+  const d = tierDist(luck), max = MACHINES[m].maxTier;
+  let s = 0; for(let t=0;t<=max;t++) s += d[t];
+  return d.map((p,t)=> t<=max ? p/s : 0);
+}
 function niceRound(x){ if(x<100) return Math.round(x); const e=Math.pow(10,Math.floor(Math.log10(x))-1); return Math.round(x/e)*e; }
 
 /* ---------- machines ---------- */
@@ -87,8 +92,8 @@ const ANIMS = ["reel","wheel","flip","pulse","glitch","orbit","drop","bounce"];
 const MACHINES = MNAMES.map((name,i)=>{
   const luck = MLUCK[i], d = tierDist(luck);
   let ev = 0; for(let t=0;t<8;t++) ev += d[t]*TIERS[t].v;
-  const price = niceRound(ev/PRICE_EDGE);
-  return {i, name, luck, price, unlock: i===0?0:niceRound(price*12), rebirth: i>=45? i-44 : 0,
+  const price = i===0 ? 0 : niceRound(ev/PRICE_EDGE);   // Classic is free, but only drops Common to Epic
+  return {i, name, luck, price, maxTier: i===0 ? 3 : TIERS.length-1, unlock: i===0?0:niceRound(price*12), rebirth: i>=45? i-44 : 0,
     hue:(i*47+260)%360, hue2:(i*47+320)%360, anim:ANIMS[i%ANIMS.length], frame:["round","square","hex"][i%3]};
 });
 
@@ -150,7 +155,7 @@ function addItem(s,id,now){
   const it=ITEMS[id];
   if(it.t>s.stats.best || (it.t===s.stats.best && it.price>(ITEMS[s.stats.bestId]||{price:0}).price)){ s.stats.best=it.t; s.stats.bestId=id; }
 }
-function canAfford(s,m){ return (s.free>0 && s.unlocked.includes(m)) || (s.unlocked.includes(m) && s.money>=MACHINES[m].price); }
+function canAfford(s,m){ if(s.unlocked.includes(m) && MACHINES[m].price===0) return true; return (s.free>0 && s.unlocked.includes(m)) || (s.unlocked.includes(m) && s.money>=MACHINES[m].price); }
 function cheapestOpen(s){ return Math.min(...s.unlocked.map(m=>MACHINES[m].price)); }
 function isBankrupt(s){ return s.free<=0 && s.money<cheapestOpen(s) && invCount(s)===0; }
 
@@ -161,17 +166,18 @@ function spin(s, now, opts){
   if(!s.unlocked.includes(m)) return {ok:false, reason:"locked"};
   let cost=0, usedFree=false;
   if(opts.emergency){ if(m!==0) return {ok:false,reason:"emergency only on Classic"}; }
+  else if(M.price===0){ /* free machine */ }
   else if(s.free>0){ s.free--; usedFree=true; }
   else if(s.money>=M.price){ s.money-=M.price; cost=M.price; }
   else return {ok:false, reason:"money"};
-  const dist=tierDist(effLuck(s,m,now)), pt=pityTier(dist);
+  const dist=machineDist(m,effLuck(s,m,now)), pt=pityTier(dist);
   const pc=(s.pity[m]||0);
   const guaranteed = pc+1>=PITY_SPINS;
   const t = pickTier(dist, guaranteed?pt:0);
   const it = pickItem(t);
   s.pity[m] = t>=pt ? 0 : pc+1;
   s.stats.spins++;
-  if(m===0 && dist[t]*it.w<=1e-4) s.ach_lucky=true;
+  if(M.luck<=2 && dist[t]*it.w<=1e-4) s.ach_lucky=true;
   addItem(s,it.id,now);
   let autoSold=false, full=false;
   const k=String(it.id);
@@ -268,7 +274,7 @@ const ACH = [
   ["mil","Millionaire","Have $1,000,000 at once.",s=>s.money>=1e6,{free:20,title:"Millionaire"}],
   ["bil","Billionaire","Have $1,000,000,000 at once.",s=>s.money>=1e9,{free:100,title:"Billionaire"}],
   ["earn1m","Big Seller","Earn $1,000,000 in total.",s=>s.stats.earned>=1e6,{free:15}],
-  ["lucky","Lucky Player","Get an item rarer than 1 in 10,000 on the Classic machine.",s=>!!s.ach_lucky,{free:30,title:"Lucky"}],
+  ["lucky","Lucky Player","Get an item rarer than 1 in 10,000 on one of the first 3 machines.",s=>!!s.ach_lucky,{free:30,title:"Lucky"}],
   ["m10","Machine Collector","Unlock 10 machines.",s=>s.unlocked.length>=10,{free:15}],
   ["m45","Machine Master","Unlock 45 machines.",s=>s.unlocked.length>=45,{free:60,title:"Machine Master"}],
   ["reb1","First Rebirth","Rebirth once.",s=>s.rebirths>=1,{free:20}],
@@ -279,8 +285,7 @@ const ACH = [
   ["trade1","First Trade","Complete a trade with another player.",s=>s.stats.trades>=1,{free:10}],
   ["trade25","Master Trader","Complete 25 trades.",s=>s.stats.trades>=25,{free:50,title:"Master Trader"}],
   ["daily7","Loyal Spinner","Claim daily rewards 7 days in a row.",s=>s.daily.streak>=7,{free:25}],
-  ["lock","Safety First","Lock an item.",s=>Object.values(s.inv).some(e=>e.lock),{money:50}],
-  ["broke","Back From Zero","Use an emergency spin.",s=>s.stats.emergency>=1,{money:25}]
+  ["lock","Safety First","Lock an item.",s=>Object.values(s.inv).some(e=>e.lock),{money:50}]
 ];
 function checkAch(s){
   const got=[];
@@ -346,7 +351,7 @@ function oneIn(p){
   for(const [v,s] of u) if(x>=v*0.9995) return "1 in "+(x/v).toFixed(x/v>=100?0:1).replace(/\.0$/,"")+" "+s;
 }
 
-return {TIERS,ITEMS,BY_TIER,MACHINES,ACH,DAILY,COLL_MILESTONES,PITY_SPINS,tierDist,pityTier,newState,spin,sell,sellAll,invValue,invCount,capacity,
+return {TIERS,ITEMS,BY_TIER,MACHINES,ACH,DAILY,COLL_MILESTONES,PITY_SPINS,tierDist,machineDist,pityTier,newState,spin,sell,sellAll,invValue,invCount,capacity,
   unlockMachine,emergencySpin,isBankrupt,rebirth,rebirthCost,dailyState,claimDaily,checkCollection,checkAch,collectionPct,collBonus,
   luckBonus,effLuck,boostMult,canAfford,fmt,oneIn,setRand,addItem,dayKey,REBIRTH_LUCK,baseOdds,
   escrowStart,escrowAdd,escrowRemove,escrowMoney,escrowReturn,escrowFinish,validOffer,offerValue};
