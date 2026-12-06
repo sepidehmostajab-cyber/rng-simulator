@@ -1,7 +1,7 @@
 // Online layer: talks to your Firebase project (Firestore + Authentication).
 // The game only uses the functions exported at the bottom, so net-mock.js can stand in for testing.
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth, onAuthStateChanged, signInAnonymously, GoogleAuthProvider, linkWithPopup, signInWithPopup, signOut as fbSignOut }
+import { getAuth, onAuthStateChanged, signInAnonymously, GoogleAuthProvider, linkWithPopup, signInWithPopup, signInWithCredential, signOut as fbSignOut }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, addDoc, collection, query, where, orderBy, limit,
   onSnapshot, getDocs, runTransaction, serverTimestamp, Timestamp, getCountFromServer }
@@ -170,13 +170,24 @@ export async function acceptFriend(pid){ await updateDoc(doc(db, "friendships", 
 export async function removeFriend(pid){ await deleteDoc(doc(db, "friendships", pid)); }
 
 /* ---- Google sign-in (account recovery on other devices) ---- */
-export async function linkGoogle(){
+// Log in with Google: first try to attach Google to THIS account (keeps your progress).
+// If that Google account already has its own game, remember it so the player can choose to switch.
+let pendingCred = null;
+export async function loginGoogle(){
   try { await linkWithPopup(auth.currentUser, new GoogleAuthProvider()); return { ok: true, ...who() }; }
-  catch(e){ return { ok: false, code: e.code || "error" }; }
+  catch(e){
+    if (e.code === "auth/credential-already-in-use" || e.code === "auth/email-already-in-use"){
+      pendingCred = GoogleAuthProvider.credentialFromError(e); return { ok: false, code: "has-game" };
+    }
+    return { ok: false, code: e.code || "error" };
+  }
 }
-export async function signInGoogle(){
-  try { await signInWithPopup(auth, new GoogleAuthProvider()); return { ok: true }; }
-  catch(e){ return { ok: false, code: e.code || "error" }; }
+export async function switchToGoogle(){
+  try {
+    if (pendingCred) await signInWithCredential(auth, pendingCred);
+    else await signInWithPopup(auth, new GoogleAuthProvider());
+    return { ok: true };
+  } catch(e){ return { ok: false, code: e.code || "error" }; }
 }
 export async function signOut(){ await fbSignOut(auth); }
 export const isMock = false;

@@ -462,7 +462,7 @@ $("sReset").addEventListener("click",()=>{
 });
 
 /* ---------- welcome ---------- */
-function showWelcome(){ $("welcome").hidden=false; $("wNick").value=""; $("wNick").focus(); }
+function showWelcome(){ renderRestore("wRestore"); $("welcome").hidden=false; $("wNick").value=""; $("wNick").focus(); }
 let starting=false;
 async function startGame(){
   const v=$("wNick").value.trim();
@@ -811,22 +811,72 @@ $("sAnn").addEventListener("change",e=>{ S.settings.annSound=e.target.checked; s
 $("sTrade").addEventListener("change",e=>{ S.settings.tradeFrom=e.target.value; save(); publishNow(); });
 function renderAccount(){
   $("sAnn").checked=S.settings.annSound; $("sTrade").value=S.settings.tradeFrom;
-  $("sAcc").textContent = ME.google ? "Your game is linked to "+ME.email+". Sign in with Google on any device to play with this account." : "Right now your account only lives in this browser. Link a Google account so you can log in on other devices and never lose progress.";
+  $("sAcc").textContent = ME.google ? "Your game is saved to "+ME.email+". Use Log in with Google on any device to play it." : "Right now your game only lives in this browser. Log in with Google to keep it safe and play on other devices.";
   $("sLink").hidden=ME.google;
+  renderRestore("sRestore");
 }
 $("sLink").addEventListener("click",async()=>{
-  const r=await net.linkGoogle();
-  if(r.ok){ ME={...ME,...r}; renderAccount(); $("sAccMsg").textContent="Linked! Your account is safe."; }
-  else $("sAccMsg").textContent = r.code==="auth/credential-already-in-use" ? "That Google account already has a game. Use Sign in with Google to switch to it." : r.code==="mock-mode" ? "Google sign-in doesn't work in test mode." : "Couldn't link ("+r.code+").";
-});
-$("sGoogle").addEventListener("click",()=>{
-  openModal(`<h2>Sign in with Google?</h2><p>This switches to the game saved on that Google account. ${ME.google?"":"<b>This browser's progress is not linked and will be left behind.</b> Link it first if you want to keep it."}</p>
-    <div style="display:flex;gap:8px"><button class="btn" data-close>Cancel</button><button class="btn blue" id="gYes">Sign in</button></div>`);
+  $("sAccMsg").textContent="Opening Google…";
+  const r=await net.loginGoogle();
+  if(r.ok){ ME={...ME,...r}; renderAccount(); $("sAccMsg").textContent="Done! Your game is now saved to "+r.email+". Use Log in with Google on any device."; return; }
+  if(r.code==="has-game"){
+    $("sAccMsg").textContent="";
+    openModal(`<h2>That Google account already has a game</h2><p>Do you want to switch to it?</p><p class="muted">This game (<b>${esc(S.nick)}</b>, ${S.stats.spins.toLocaleString("en-US")} spins) stays saved on this device. You can bring it back anytime from <b>Settings → Account</b>.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-close>Stay here</button><button class="btn blue" id="gYes">Switch</button></div>`);
+    return;
+  }
+  $("sAccMsg").textContent = r.code==="mock-mode" ? "Google login doesn't work in test mode." : r.code==="auth/popup-closed-by-user" ? "The Google window was closed." : "Couldn't log in ("+r.code+").";
 });
 document.addEventListener("click",async e=>{
   if(e.target.id!=="gYes") return;
-  await cloudSave(true); const r=await net.signInGoogle();
-  if(r.ok) location.reload(); else { closeModal(); $("sAccMsg").textContent = r.code==="mock-mode" ? "Google sign-in doesn't work in test mode." : "Sign in failed ("+r.code+")."; }
+  e.target.disabled=true;
+  try{ localStorage.setItem(KEY+":"+net.myUid(),JSON.stringify(S)); }catch(err){}
+  await cloudSave(true); const r=await net.switchToGoogle();
+  if(r.ok) location.reload(); else { closeModal(); $("sAccMsg").textContent="Couldn't switch ("+r.code+")."; }
+});
+
+/* ---------- restore a game saved on this device by another account ---------- */
+function orphans(){
+  const out=[];
+  try{ for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(!k||!k.startsWith(KEY+":")) continue;
+    if(k.slice(KEY.length+1)===net.myUid()) continue;
+    try{ const s=JSON.parse(localStorage.getItem(k)); if(s&&s.v===1&&s.nick&&s.stats) out.push({key:k,s}); }catch(e){} } }catch(e){}
+  return out.sort((a,b)=>b.s.stats.spins-a.s.stats.spins);
+}
+function renderRestore(el){
+  const list=orphans();
+  $(el).innerHTML = list.length ? `<div class="restore"><b>Games found on this device</b>${list.map(o=>`<button class="btn sm green" data-restore="${esc(o.key)}">Restore ${esc(o.s.nick)} · ${o.s.stats.spins.toLocaleString("en-US")} spins · ${fmt(o.s.money)}</button>`).join("")}</div>` : "";
+}
+let restoring=null;
+document.addEventListener("click",e=>{
+  const b=e.target.closest("[data-restore]"); if(!b) return;
+  restoring=orphans().find(o=>o.key===b.dataset.restore); if(!restoring) return;
+  const cur = S ? `<p class="muted">Your current game (<b>${esc(S.nick)}</b>, ${S.stats.spins.toLocaleString("en-US")} spins) will be replaced by it.</p>` : "";
+  openModal(`<h2>Restore ${esc(restoring.s.nick)}?</h2><p>Bring this game into the account you're logged in with now.</p>${cur}
+    <div id="rsNickBox"></div><p class="muted" id="rsMsg" style="font-size:14px;min-height:1.5em"></p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-close>Cancel</button><button class="btn green" id="rsYes">Restore</button></div>`);
+});
+document.addEventListener("click",async e=>{
+  if(e.target.id!=="rsYes"||!restoring) return;
+  const box=$("rsNickBox"), inp=$("rsNick");
+  const nick = inp ? inp.value.trim() : restoring.s.nick;
+  if(!NICK_RE.test(nick)){ $("rsMsg").textContent="Use 3 to 16 letters, numbers or _."; return; }
+  e.target.disabled=true; $("rsMsg").textContent="Restoring…";
+  const r=await net.claimNick(nick, S?S.nick:null).catch(()=>"error");
+  e.target.disabled=false;
+  if(r==="taken"){
+    $("rsMsg").textContent="";
+    box.innerHTML=`<p><b>${esc(nick)}</b> is still used by the old account, so pick a nickname for the restored game:</p><input type="text" id="rsNick" maxlength="16" style="width:100%" value="${esc(restoring.s.nick)}_2" aria-label="New nickname">`;
+    return;
+  }
+  if(r!=="ok"){ $("rsMsg").textContent="Couldn't connect. Try again."; return; }
+  const s=restoring.s; if(s.escrow) G.escrowReturn(s);
+  s.nick=nick; s.id=net.myUid();
+  stopAuto(); S=fix(s); shownMoney=S.money;
+  try{ localStorage.removeItem(restoring.key); }catch(err){}
+  restoring=null; save(); await cloudSave(true); await publishNow();
+  closeModal(); $("welcome").hidden=true; boot();
+  toast("<b>Welcome back, "+esc(S.nick)+"!</b> Your game is restored.");
 });
 
 /* ---------- startup ---------- */

@@ -63,7 +63,7 @@ export async function sendFriend(to){ put("friendships/" + pairId(uid, to), { me
 export function watchFriends(cb){ return watch(() => list("friendships").filter(f => f.members.includes(uid)), cb); }
 export async function acceptFriend(pid){ const c = get("friendships/" + pid); if (c) put("friendships/" + pid, { ...c, status: "accepted" }); }
 export async function removeFriend(pid){ del("friendships/" + pid); }
-export async function linkGoogle(){ return { ok: false, code: "mock-mode" }; }
-export async function signInGoogle(){ return { ok: false, code: "mock-mode" }; }
+export async function loginGoogle(){ return { ok: false, code: "mock-mode" }; }
+export async function switchToGoogle(){ return { ok: false, code: "mock-mode" }; }
 export async function signOut(){ sessionStorage.removeItem("mockuid"); }
 export const isMock = true;
