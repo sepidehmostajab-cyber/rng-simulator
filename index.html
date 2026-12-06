@@ -112,6 +112,10 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
 .spinning.a-bounce .slot{animation:bnc .25s ease-in-out infinite alternate}
 @keyframes bnc{from{transform:translateY(-25px) rotate(-8deg)}to{transform:translateY(20px) rotate(8deg)}}
 .landed .slot{animation:land .45s cubic-bezier(.2,1.6,.4,1)}
+.rpop{position:absolute;left:50%;top:14px;transform:translateX(-50%);z-index:3;padding:8px 22px;border-radius:999px;background:#05020bdd;border:2px solid var(--tc);box-shadow:0 0 24px var(--tc);font:700 clamp(18px,2.6vw,26px) "Chakra Petch",sans-serif;color:var(--tc);white-space:nowrap;pointer-events:none;animation:rpop .25s cubic-bezier(.2,1.6,.4,1)}
+.rpop[hidden]{display:none}
+.rpop.t7{color:#fff;background:linear-gradient(90deg,#ff5f6d,#ffc371,#5bff9c,#4fc3ff,#c86bff);border-color:#fff}
+@keyframes rpop{from{transform:translateX(-50%) scale(.4);opacity:0}}
 @keyframes land{from{transform:scale(.4);opacity:.3}to{transform:none;opacity:1}}
 .cab-foot{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .cab-foot .btn{flex:1 1 140px;font-size:18px;min-height:54px}
@@ -147,6 +151,7 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
         </div>
         <div class="stage" id="stage">
           <div class="orbit" id="orbit"></div>
+          <div class="rpop" id="rarPop" hidden></div>
           <div class="slot" id="slot"><div class="nm disp">Press SPIN</div><div class="meta">Classic is always free! Save up to unlock better machines.</div></div>
         </div>
         <div class="cab-foot">
@@ -445,6 +450,13 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
       <div class="set"><label for="sReduce">Reduce animations</label><input type="checkbox" class="switch" id="sReduce"></div>
       <div class="set"><label for="sTheme">Neon theme</label><select id="sTheme"><option value="purple">Purple</option><option value="cyan">Cyan</option><option value="pink">Pink</option></select></div>
     </div>
+    <div class="panel"><h3>Auto Spin</h3>
+      <div class="set"><label for="sSpeed">Auto Spin speed <b id="sSpeedVal">50%</b></label><input type="range" id="sSpeed" min="0" max="100" step="5"></div>
+      <div id="sPopRow" hidden>
+        <div class="set" style="border-bottom:0"><label for="sPop"><b style="color:var(--acc2)">Unlocked!</b> Say what rarity you got</label><input type="checkbox" class="switch" id="sPop"></div>
+        <p class="muted" style="font-size:13px;margin:0">At high speed, a popup shows the rarity you got for 1.5 seconds so you don't miss it. For example, if you get a Rare at max speed, it says "You got RARE!". Works for Rare up to Undiscovered.</p>
+      </div>
+    </div>
     <div class="panel"><h3>Online</h3>
       <div class="set"><label for="sAnn">Global announcement sounds</label><input type="checkbox" class="switch" id="sAnn"></div>
       <div class="set"><label for="sTrade">Trade invites from</label><select id="sTrade"><option value="all">Everyone</option><option value="friends">Friends only</option><option value="none">Nobody (off)</option></select></div>
@@ -548,8 +560,8 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
 window.addEventListener("error",function(e){var m=document.getElementById("loadMsg"),l=document.getElementById("loading");if(m&&l&&!l.hidden){m.textContent="Error: "+(e.message||"a file didn't load")+". Try Ctrl+F5.";}});
 setTimeout(function(){var m=document.getElementById("loadMsg"),l=document.getElementById("loading");if(m&&l&&!l.hidden&&m.textContent==="Connecting…"){m.innerHTML="Still connecting… If this doesn't go away, press <b>Ctrl+F5</b>.";}},12000);
 </script>
-<script src="firebase-config.js?v=5"></script>
-<script src="logic.js?v=5"></script>
-<script type="module" src="app.js?v=5"></script>
+<script src="firebase-config.js?v=6"></script>
+<script src="logic.js?v=6"></script>
+<script type="module" src="app.js?v=6"></script>
 </body>
 </html>

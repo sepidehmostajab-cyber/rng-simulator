@@ -187,7 +187,8 @@ function doSpin(opts){
   if(opts.emergency) renderSpin();
   const M=MACHINES[S.machine];
   spinning=true; $("stage").classList.add("spinning"); $("stage").classList.remove("landed"); updateSpinBtn();
-  const dur = S.settings.reduce ? 60 : autoOn ? 320 : 900;
+  const sp=(S.settings.autoSpeed??50)/100;
+  const dur = S.settings.reduce ? 60 : autoOn ? Math.round(700-630*sp) : 900;
   const iv=setInterval(()=>{ const f=POOL[Math.floor(Math.random()*POOL.length)]; slotShow(f,""); sfx("tick"); }, 70);
   renderTop();
   setTimeout(()=>{
@@ -197,6 +198,7 @@ function doSpin(opts){
     slotShow(it, `${TIERS[it.t].n} · ${oneIn(dist[it.t]*it.w)} · ${fmt(it.price)}${r.autoSold?" · auto-sold":""}${r.full?" (inventory full)":""}${r.guaranteed?" · PITY!":""}`);
     recent.unshift({...it,sold:r.autoSold}); recent=recent.slice(0,15); renderRecent();
     sfx("win",it.t);
+    if(autoOn && it.t>=2 && S.settings.rarityPop && (S.settings.autoSpeed??50)>=70) rarityPop(it.t);
     afterSpin(r,dist);
   }, dur);
 }
@@ -216,11 +218,17 @@ function afterSpin(r,dist){
     continueAuto();
   }
 }
+let popT=0;
+function rarityPop(t){
+  const el=$("rarPop"); el.className="rpop t"+t; el.textContent="You got "+TIERS[t].n.toUpperCase()+"!";
+  el.hidden=false; el.style.animation="none"; void el.offsetWidth; el.style.animation="";
+  clearTimeout(popT); popT=setTimeout(()=>{ el.hidden=true; },1500);
+}
 function rwText(rw){ return [rw.money?"+"+fmt(rw.money):"", rw.free?"+"+rw.free+" free spins":"", rw.title?'Title "'+esc(rw.title)+'"':""].filter(Boolean).join(", "); }
 function continueAuto(){
   if(!autoOn) return;
   if(!G.canAfford(S,S.machine)){ stopAuto("Auto Spin stopped: out of money."); return; }
-  setTimeout(()=>{ if(autoOn) doSpin(); }, S.settings.reduce?120:220);
+  setTimeout(()=>{ if(autoOn) doSpin(); }, S.settings.reduce?120:Math.round(400-360*(S.settings.autoSpeed??50)/100));
 }
 function stopAuto(msg){ if(autoOn&&msg) toast(msg); autoOn=false; if(S) updateSpinBtn(); }
 $("spinBtn").addEventListener("click",()=>{ sfx("click"); doSpin(); });
@@ -425,7 +433,11 @@ function applySettings(){
   document.documentElement.dataset.acc=S.settings.theme;
   document.body.classList.toggle("reduce",S.settings.reduce);
 }
+function renderSpeed(){ const v=S.settings.autoSpeed??50; $("sSpeed").value=v; $("sSpeedVal").textContent=v+"%"; $("sPopRow").hidden=v<70; $("sPop").checked=!!S.settings.rarityPop; }
+$("sSpeed").addEventListener("input",e=>{ const was=(S.settings.autoSpeed??50)>=70; S.settings.autoSpeed=+e.target.value; save(); renderSpeed(); if(!was && S.settings.autoSpeed>=70) toast("<b>Unlocked:</b> rarity popup setting!"); });
+$("sPop").addEventListener("change",e=>{ S.settings.rarityPop=e.target.checked; save(); });
 function renderSettings(){
+  renderSpeed();
   $("sNick").value=S.nick; $("sMusic").value=S.settings.music; $("sSfx").value=S.settings.sfx;
   $("sMute").checked=S.settings.mute; $("sShake").checked=S.settings.shake; $("sReduce").checked=S.settings.reduce; $("sTheme").value=S.settings.theme;
   renderAccount();
@@ -887,7 +899,7 @@ document.addEventListener("click",async e=>{
     document.querySelector("#loading .ring").hidden=true; return;
   }
   try{
-    net=await import(MOCK?"./net-mock.js?v=5":"./net-firebase.js?v=5");
+    net=await import(MOCK?"./net-mock.js?v=6":"./net-firebase.js?v=6");
     $("loadMsg").textContent="Signing in…";
     ME=await net.init();
     await net.serverNow().catch(()=>{});

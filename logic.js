@@ -127,7 +127,7 @@ function newState(nick){
     stats:{spins:0, earned:0, sold:0, best:-1, bestId:-1, emergency:0, trades:0},
     daily:{last:null, day:0, streak:0}, boost:{mult:1, until:0}, lastEmergency:0, collRewards:[],
     auto:{stop:6, sell:[true,false,false,false,false,false,false,false,false,false]},
-    settings:{music:.35, sfx:.7, mute:false, shake:true, reduce:false, theme:"purple", annSound:true, tradeFrom:"all"},
+    settings:{music:.35, sfx:.7, mute:false, shake:true, reduce:false, theme:"purple", annSound:true, tradeFrom:"all", autoSpeed:50, rarityPop:true},
     escrow:null, tradeLog:[]};
 }
 function baseOdds(id){ const it=ITEMS[id]; if(!it) return 0; const d=tierDist(1)[it.t]; return it.ex? 1/d : 1/(d*it.w); }
