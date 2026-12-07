@@ -174,9 +174,8 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
     </div>
     <div class="side">
       <div class="panel">
-        <h3>Pity meter</h3>
-        <div class="bar-track"><div class="bar-fill" id="pityFill" style="width:0"></div></div>
-        <p class="muted" id="pityTxt" style="margin:8px 0 0;font-size:14px"></p>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h3 style="margin:0">Free spins: <span id="fsCount">0</span></h3><input type="checkbox" class="switch" id="useFree" aria-label="Use free spins"></div>
+        <p class="muted" id="fsTxt" style="margin:8px 0 0;font-size:14px"></p>
       </div>
       <div class="panel">
         <h3>Auto Spin settings</h3>
@@ -292,7 +291,7 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
       <button class="btn acc" id="rbBtn" style="margin-top:16px;width:100%">Rebirth</button>
     </div>
     <div class="panel"><h3>You get</h3><ul id="rbGet"></ul>
-      <h3 style="margin-top:16px">This will reset</h3><ul><li>Your money (back to $0)</li><li>Your inventory, except <b>locked</b> items</li><li>Unlocked machines (back to Classic only)</li><li>Pity meters</li></ul>
+      <h3 style="margin-top:16px">This will reset</h3><ul><li>Your money (back to $0)</li><li>Your inventory, except <b>locked</b> items</li><li>Unlocked machines (back to Classic only)</li></ul>
       <h3 style="margin-top:16px">You keep</h3><ul><li>Collection, achievements, titles and stats</li><li>Free spins (and at least 10)</li><li>Daily reward streak and settings</li></ul>
     </div>
   </div>
@@ -468,7 +467,7 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
 .uv ul{margin:8px 0 0;padding:0;list-style:none;display:grid;gap:6px}
 .uv li{font-size:15px}
 .tagN,.tagB{display:inline-block;font:700 11px/1.6 "Chakra Petch",sans-serif;letter-spacing:.06em;padding:0 7px;border-radius:6px;margin-right:6px;vertical-align:1px}
-.tagN{background:#2bd96b;color:#041a0c}.tagB{background:#ffc53d;color:#2a1a00}
+.tagN{background:#2bd96b;color:#041a0c}.tagR{display:inline-block;font:700 11px/1.6 "Chakra Petch",sans-serif;letter-spacing:.06em;padding:0 7px;border-radius:6px;margin-right:6px;vertical-align:1px;background:#ff4458;color:#fff}.tagB{background:#ffc53d;color:#2a1a00}
 </style>
 <section id="v-updates" class="view" hidden>
   <h1 style="font-size:clamp(28px,4vw,40px)">Updates</h1>
@@ -688,8 +687,8 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
 window.addEventListener("error",function(e){var m=document.getElementById("loadMsg"),l=document.getElementById("loading");if(m&&l&&!l.hidden){m.textContent="Error: "+(e.message||"a file didn't load")+". Try Ctrl+F5.";}});
 setTimeout(function(){var m=document.getElementById("loadMsg"),l=document.getElementById("loading");if(m&&l&&!l.hidden&&m.textContent==="Connecting…"){m.innerHTML="Still connecting… If this doesn't go away, press <b>Ctrl+F5</b>.";}},12000);
 </script>
-<script src="firebase-config.js?v=18"></script>
-<script src="logic.js?v=18"></script>
-<script type="module" src="app.js?v=18"></script>
+<script src="firebase-config.js?v=19"></script>
+<script src="logic.js?v=19"></script>
+<script type="module" src="app.js?v=19"></script>
 </body>
 </html>

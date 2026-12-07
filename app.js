@@ -167,16 +167,30 @@ function renderSpin(){
   const now=Date.now(), luck=G.effLuck(S,S.machine,now);
   $("cabStats").innerHTML=`<span class="pill">Price ${M.price===0?"FREE":fmt(M.price)}</span><span class="pill">Luck ${M.luck}x</span><span class="pill">Your luck ${+luck.toFixed(1)}x</span>`;
   updateSpinBtn();
-  const dist=G.machineDist(S.machine,luck), pt=G.pityTier(dist), pc=S.pity[S.machine]||0;
-  $("pityFill").style.width=(pc/PITY_SPINS*100)+"%";
-  $("pityTxt").innerHTML=`${pc} / ${PITY_SPINS} spins without <span class="tname t${pt}">${TIERS[pt].n}</span> or better. At ${PITY_SPINS}, your next spin on this machine is guaranteed ${TIERS[pt].n} or better.`;
+  const dist=G.machineDist(S.machine,luck);
+  renderFreeBox();
   $("oddsBody").innerHTML=dist.slice(0,G.maxRollTier()+1).map((p,t)=>`<tr class="t${t}"><td><span class="tname">${TIERS[t].n}</span></td><td>${oneIn(p)}</td><td>${(p*100<0.01?"<0.01":(p*100).toFixed(2))}%</td></tr>`).join("");
   $("stopSel").innerHTML=TIERS.slice(0,G.maxRollTier()+1).map((t,i)=>`<option value="${i}" ${S.auto.stop===i?"selected":""}>${t.n} or better</option>`).join("")+`<option value="99" ${S.auto.stop===99?"selected":""}>Never stop for items</option>`;
   $("autoSell").innerHTML=TIERS.slice(0,G.maxRollTier()+1).map((t,i)=>`<label class="t${i}"><input type="checkbox" data-t="${i}" ${S.auto.sell[i]?"checked":""}><span class="tname">${t.n}</span></label>`).join("");
   renderRecent();
 }
+function renderFreeBox(){
+  $("fsCount").textContent=S.free.toLocaleString("en-US"); $("useFree").checked=!!S.useFree;
+  $("fsTxt").innerHTML = MACHINES[S.machine].price===0 ? "Classic is always free, so free spins aren't used here."
+    : S.useFree ? '<b style="color:var(--good)">ON:</b> your spins use free spins. They only give <span class="tname t0">Common</span> to <span class="tname t3">Epic</span>.'
+    : '<b style="color:var(--bad)">OFF:</b> you pay money for spins and can get every rarity.';
+}
+$("useFree").addEventListener("change",e=>{
+  if(!e.target.checked){ S.useFree=false; save(); renderFreeBox(); updateSpinBtn(); return; }
+  if(S.settings.noFreeWarn){ S.useFree=true; save(); renderFreeBox(); updateSpinBtn(); return; }
+  e.target.checked=false;
+  openModal(`<h2 style="color:#ffc53d">⚠️ Be careful!</h2><p>Free spins only give <span class="tname t0">Common</span> to <span class="tname t3">Epic</span>. Are you sure you want to use free spins?</p>
+    <label class="agree" style="margin:12px 0" for="fwNo"><input type="checkbox" id="fwNo"> Don't show this again</label>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn green" id="fwYes" style="flex:1">I'm sure</button><button class="btn red" data-close style="flex:1">Not sure</button></div>`);
+});
+document.addEventListener("click",e=>{ if(e.target.id!=="fwYes") return; if($("fwNo").checked) S.settings.noFreeWarn=true; S.useFree=true; save(); closeModal(); renderFreeBox(); updateSpinBtn(); });
 function updateSpinBtn(){
-  const M=MACHINES[S.machine], free=S.free>0;
+  const M=MACHINES[S.machine], free=S.useFree&&S.free>0&&!(G.WORLD.free||(S.adminFx&&S.adminFx.inf));
   $("spinBtn").textContent = M.price===0 ? "SPIN · FREE" : free ? "SPIN (free spin)" : "SPIN "+fmt(M.price);
   $("spinBtn").disabled = spinning || !G.canAfford(S,S.machine);
   $("autoBtn").textContent = autoOn ? "Stop" : "Auto Spin";
@@ -210,7 +224,7 @@ function doSpin(opts){
     clearInterval(iv); spinning=false;
     const st=$("stage"); st.classList.remove("spinning"); st.classList.add("landed");
     const it=r.item, dist=G.machineDist(S.machine,G.effLuck(S,S.machine,now));
-    slotShow(it, `${TIERS[it.t].n} · ${oneIn(dist[it.t]*it.w)} · ${fmt(it.price)}${r.autoSold?" · auto-sold":""}${r.full?" (inventory full)":""}${r.guaranteed?" · PITY!":""}`);
+    slotShow(it, `${TIERS[it.t].n} · ${oneIn(dist[it.t]*it.w)} · ${fmt(it.price)}${r.autoSold?" · auto-sold":""}${r.full?" (inventory full)":""}${r.usedFree?" · free spin":""}`);
     recent.unshift({...it,sold:r.autoSold}); recent=recent.slice(0,15); renderRecent();
     sfx("win",it.t);
     if(autoOn && it.t>=2 && (S.settings.antiStop || (S.settings.rarityPop && (S.settings.autoSpeed??50)>=70))) rarityPop(it.t);
@@ -400,7 +414,7 @@ function renderRebirth(){
     <li>Inventory space: ${G.capacity(S).toLocaleString("en-US")} → <b>${(G.capacity(S)+500).toLocaleString("en-US")}</b></li>`;
 }
 $("rbBtn").addEventListener("click",()=>{
-  openModal(`<h2>Rebirth now?</h2><p>Your money, unlocked machines, pity meters and every item that is <b>not locked</b> will be reset. Lock items in Inventory first if you want to keep them.</p>
+  openModal(`<h2>Rebirth now?</h2><p>Your money, unlocked machines and every item that is <b>not locked</b> will be reset. Lock items in Inventory first if you want to keep them.</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-close>Cancel</button><button class="btn acc" id="rbYes">Yes, rebirth</button></div>`);
 });
 document.addEventListener("click",e=>{
@@ -1085,7 +1099,9 @@ $("adminBox").addEventListener("click",async e=>{
     case "inf": S.adminFx.inf=!S.adminFx.inf; save(); renderSpin(); adSay("Infinite spins "+(S.adminFx.inf?"ON":"OFF")); return openAdminSoon();
     case "luck": { const n=num("adLuck"); if(!(n>0)) return adSay("Type a luck number."); S.adminFx.luck=Math.min(1e6,n); save(); renderTop(); adSay("Your luck is now x"+n); return openAdminSoon(); }
     case "luck0": delete S.adminFx.luck; save(); renderTop(); adSay("Luck reset"); return openAdminSoon();
-    case "force": S.adminFx.force=+$("adForce").value; save(); adSay("Next spin gives "+ITEMS[S.adminFx.force].name); return openAdminSoon();
+    case "force": { const id=+$("adForce").value;
+      if(AT){ await net.sendCmd(AT.id,{type:"force",itemId:id}); return adSay(AT.nick+"'s next spin gives "+ITEMS[id].name); }
+      S.adminFx.force=id; save(); adSay("Your next spin gives "+ITEMS[id].name); return openAdminSoon(); }
     case "unlock": G.unlockAll(S); save(); cloudSave(true); adSay("All 50 machines unlocked!"); return;
     case "msg": { const t=$("adMsg").value.trim(); if(!t) return adSay("Type a message."); await net.announceMsg(S.nick,t); $("adMsg").value=""; return adSay("Message sent to everyone!"); }
     case "sl": { const m=num("adSL")||2, mn=Math.max(1,Math.min(1440,num("adSLm")||15)); await net.setConfig({serverLuck:{mult:Math.min(1e6,m),until:now+mn*60000}}); await net.announceMsg(S.nick,"🍀 SERVER LUCK x"+m+" for "+mn+" minutes!").catch(()=>{}); adSay("Server Luck x"+m+" started"); return openAdminSoon(); }
@@ -1263,6 +1279,7 @@ const newLive=()=>!!net && net.serverNowSync()>=NEW_AT;
 function liveVersion(){ return newLive()?10:reportsLive()?9:8; }
 const UPDATES=[
   {v:10,date:"Dec 8, 2026",items:[["N","New rarity: EDE!!!! (better than Undiscovered)"],["N","New rarity: Holy (the best rarity in the game)"],["N","Crafter tab: unlock for $1B, then combine 2 items of the same rarity + $10M to get 1 item of the next rarity"],["N","12 new item shapes and 5 special items you can only get from the Crafter"],["B","The big black-screen text for Impossible and Undiscovered was squeezed into a thin column"]]},
+  {v:9,label:"Update 9.1",date:"Dec 7, 2026",items:[["N","Free spin switch on the Spin tab: free spins are only used when you turn it on, and they give Common to Epic"],["R","The pity meter"],["B","Owners' Force Roll only worked on themselves, not on other players"]]},
   {v:9,date:"Dec 7, 2026",items:[["N","Report System: report players from their profile. Owners get a Report Tab with Kick, Ban and Dismiss"]]},
   {v:8,label:"Update 8.4",date:"Dec 7, 2026",items:[["N","Anti-Stop switch (Settings → Auto Spin): Auto Spin keeps going and shows a small rarity popup instead of big popups"]]},
   {v:8,label:"Update 8.3",date:"Dec 7, 2026",items:[["B","Ticking \"I agree to the rules\" squeezed the box into a tiny circle"]]},
@@ -1310,7 +1327,7 @@ function renderUpNext(){
 let lastLive=null;
 function renderUpdates(){
   renderUpNext();
-  $("upLog").innerHTML=UPDATES.filter(u=>u.v<=GAME_VERSION).map((u,i)=>`<div class="uv"><h3>${esc(u.label||"Update "+u.v)}${i===0?' <span class="tagN">NEWEST</span>':""}<small>${esc(u.date)}</small></h3><ul>${u.items.map(([t,x])=>`<li><span class="${t==="B"?"tagB":"tagN"}">${t==="B"?"BUG FIXED":"NEW"}</span>${esc(x)}</li>`).join("")}</ul></div>`).join("");
+  $("upLog").innerHTML=UPDATES.filter(u=>u.v<=GAME_VERSION).map((u,i)=>`<div class="uv"><h3>${esc(u.label||"Update "+u.v)}${i===0?' <span class="tagN">NEWEST</span>':""}<small>${esc(u.date)}</small></h3><ul>${u.items.map(([t,x])=>`<li><span class="${t==="B"?"tagB":t==="R"?"tagR":"tagN"}">${t==="B"?"BUG FIXED":t==="R"?"REMOVED":"NEW"}</span>${esc(x)}</li>`).join("")}</ul></div>`).join("");
   if(S && (S.seenVer||0)<GAME_VERSION){ S.seenVer=GAME_VERSION; save(); renderNav(); }
 }
 setInterval(()=>{ if(!net||!S) return; checkDelay();
@@ -1327,7 +1344,7 @@ setInterval(()=>{ if(!net||!S) return; checkDelay();
     document.querySelector("#loading .ring").hidden=true; return;
   }
   try{
-    net=await import(MOCK?"./net-mock.js?v=18":"./net-firebase.js?v=9");
+    net=await import(MOCK?"./net-mock.js?v=19":"./net-firebase.js?v=9");
     $("loadMsg").textContent="Signing in…";
     ME=await net.init();
     await net.serverNow().catch(()=>{});

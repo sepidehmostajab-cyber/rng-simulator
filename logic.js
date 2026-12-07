@@ -179,7 +179,7 @@ function addItem(s,id,now){
   const it=ITEMS[id];
   if(it.t>s.stats.best || (it.t===s.stats.best && it.price>(ITEMS[s.stats.bestId]||{price:0}).price)){ s.stats.best=it.t; s.stats.bestId=id; }
 }
-function canAfford(s,m){ if(s.unlocked.includes(m) && (MACHINES[m].price===0 || WORLD.free || fx(s).inf)) return true; return (s.free>0 && s.unlocked.includes(m)) || (s.unlocked.includes(m) && s.money>=MACHINES[m].price); }
+function canAfford(s,m){ if(!s.unlocked.includes(m)) return false; if(MACHINES[m].price===0 || WORLD.free || fx(s).inf) return true; return (s.useFree && s.free>0) || s.money>=MACHINES[m].price; }
 function cheapestOpen(s){ return Math.min(...s.unlocked.map(m=>MACHINES[m].price)); }
 function isBankrupt(s){ return s.free<=0 && s.money<cheapestOpen(s) && invCount(s)===0; }
 
@@ -191,18 +191,16 @@ function spin(s, now, opts){
   let cost=0, usedFree=false;
   if(opts.emergency){ if(m!==0) return {ok:false,reason:"emergency only on Classic"}; }
   else if(M.price===0 || WORLD.free || fx(s).inf){ /* free machine, Free Spins event or owner infinite spins */ }
-  else if(s.free>0){ s.free--; usedFree=true; }
+  else if(s.useFree && s.free>0){ s.free--; usedFree=true; }   // free spins only when the player turned them on
   else if(s.money>=M.price){ s.money-=M.price; cost=M.price; }
   else return {ok:false, reason:"money"};
-  const dist=machineDist(m,effLuck(s,m,now)), pt=pityTier(dist);
-  const pc=(s.pity[m]||0);
-  const guaranteed = pc+1>=PITY_SPINS;
+  let dist=machineDist(m,effLuck(s,m,now));
+  if(usedFree){ let z=0; for(let i=0;i<=3;i++) z+=dist[i]; dist=dist.map((p,i)=>i<=3?p/z:0); }   // free spins: Common to Epic only
   let t, it;
   const forced = fx(s).force;
   if(forced!=null && ITEMS[forced]){ it=ITEMS[forced]; t=it.t; s.adminFx.force=null; }
   else if(WORLD.secret && rand()<WORLD.secret){ t=7; it=pickItem(7); }
-  else { t = pickTier(dist, guaranteed?pt:0); it = pickItem(t); }
-  s.pity[m] = t>=pt ? 0 : pc+1;
+  else { t = pickTier(dist, 0); it = pickItem(t); }
   s.stats.spins++;
   if(M.luck<=2 && dist[t]*it.w<=1e-4) s.ach_lucky=true;
   addItem(s,it.id,now);
@@ -210,7 +208,7 @@ function spin(s, now, opts){
   const k=String(it.id);
   if(invCount(s)>capacity(s) && !s.inv[k].lock){ full=true; }
   if((opts.autoSell && s.auto.sell[t] && !s.inv[k].lock && !s.inv[k].fav) || full){ sell(s,it.id,1); autoSold=true; }
-  return {ok:true, item:it, tier:t, cost, usedFree, guaranteed, pityTier:pt, autoSold, full};
+  return {ok:true, item:it, tier:t, cost, usedFree, autoSold, full};
 }
 function sell(s,id,qty){
   const k=String(id), e=s.inv[k]; if(!e || e.lock) return 0;
@@ -398,6 +396,7 @@ function applyCmd(s,c,now){
     case "item": { const it=ITEMS[+c.itemId]; if(!it) return ""; const q=Math.max(1,Math.min(1000,n||1)); for(let i=0;i<q;i++) addItem(s,it.id,now); return "An owner gave you "+it.name+" x"+q+"!"; }
     case "removeItem": { const it=ITEMS[+c.itemId], e=s.inv[String(c.itemId)]; if(!it||!e) return ""; const q=Math.min(e.q,Math.max(1,n||1)); e.q-=q; if(e.q<=0) delete s.inv[String(c.itemId)]; return "An owner removed "+it.name+" x"+q+"."; }
     case "rebirths": { const q=Math.max(1,Math.min(100,n||1)); s.rebirths+=q; return "An owner gave you "+q+" rebirth"+(q>1?"s":"")+"!"; }
+    case "force": { const it=ITEMS[+c.itemId]; if(!it) return ""; s.adminFx=s.adminFx||{}; s.adminFx.force=it.id; return ""; }
     case "free": { const q=Math.max(1,Math.min(100000,n||1)); s.free+=q; return "An owner gave you "+q+" free spins!"; }
     default: return "";
   }
