@@ -975,7 +975,7 @@ function claimGift(){
   if(got.length){ toast("<b>🎁 Gift from the owners!</b> "+esc(got.join(", "))); sfx("win",5); confetti(150,["#ffc53d","#ff3b4f","#fff"]); }
   G.checkCollection(S); save(); cloudSave(true); renderTop();
 }
-setInterval(()=>{ if(net&&S){ applyWorld(); const f=newLive()||amOwner(); if(G.FEATURES.newTiers!==f){ G.setFeatures({newTiers:f}); renderNav(); if(view==="crafter"&&!f) go("spin"); else renderView(); } } },1000);
+setInterval(()=>{ if(net&&S){ applyWorld(); const f=newLive()||amOwner()||earlyAccess(); if(G.FEATURES.newTiers!==f){ G.setFeatures({newTiers:f}); renderNav(); if(view==="crafter"&&!f) go("spin"); else renderView(); } } },1000);
 
 /* ---------- owner commands arriving for this player ---------- */
 function onCmds(list){
@@ -1256,6 +1256,9 @@ const reportsLive=()=>!!net && net.serverNowSync()>=REPORTS_AT;
 const GAME_VERSION_MAX=9;
 let GAME_VERSION=8;
 const NEW_AT=Date.UTC(2026,11,8,11,0,0);   // 12:00 Stockholm time on Dec 8
+// Early access: these nicknames get new updates before release time (like owners, but without admin powers)
+const EARLY_ACCESS=["edith"];
+const earlyAccess=()=>!!S && EARLY_ACCESS.includes(String(S.nick||"").toLowerCase());
 const newLive=()=>!!net && net.serverNowSync()>=NEW_AT;
 function liveVersion(){ return newLive()?10:reportsLive()?9:8; }
 const UPDATES=[
@@ -1324,7 +1327,7 @@ setInterval(()=>{ if(!net||!S) return; checkDelay();
     document.querySelector("#loading .ring").hidden=true; return;
   }
   try{
-    net=await import(MOCK?"./net-mock.js?v=17":"./net-firebase.js?v=9");
+    net=await import(MOCK?"./net-mock.js?v=18":"./net-firebase.js?v=9");
     $("loadMsg").textContent="Signing in…";
     ME=await net.init();
     await net.serverNow().catch(()=>{});
