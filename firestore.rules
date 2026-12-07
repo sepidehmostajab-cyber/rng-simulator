@@ -139,6 +139,21 @@ service cloud.firestore {
         && ((me() == o().a && editA()) || (me() == o().b && editB()));
     }
 
+    // Reports. Anyone can report another player (once per hour per player). Only owners can read or remove them.
+    match /reports/{rid} {
+      function okReport() {
+        return request.resource.data.from == me() && request.resource.data.target != me()
+          && rid == me() + '_' + request.resource.data.target
+          && request.resource.data.reason in ['Cheating or hacking', 'Bad nickname', 'Rude in trades', 'Scamming', 'Other']
+          && request.resource.data.text is string && request.resource.data.text.size() <= 300
+          && request.resource.data.status == 'open' && request.resource.data.at == request.time;
+      }
+      allow create: if signedIn() && notBanned() && okReport();
+      allow update: if signedIn() && notBanned() && okReport() && resource.data.from == me()
+        && request.time > resource.data.at + duration.value(1, 'h');
+      allow read, delete: if isAdmin();
+    }
+
     // Friends. Either player can remove the friendship; only the receiver can accept.
     match /friendships/{pid} {
       allow read: if signedIn() && me() in resource.data.members;

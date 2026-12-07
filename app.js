@@ -588,7 +588,7 @@ async function openProfile(uid){
   openModal(`<div style="text-align:center">${avatar(p.avatar||0,96)}<h2 style="margin:10px 0 2px">${pName(p)}</h2>
     <div class="muted">${esc(p.title||"")}</div><div style="margin:6px 0 14px"><span class="on ${isOnline(p)?"yes":""}"></span>${isOnline(p)?"Online":"Offline"}</div></div>
     <div class="kv">${kv.map(([k,v])=>`<div><small>${k}</small><b>${v}</b></div>`).join("")}</div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px">${mine?"":`<button class="btn sm blue" data-tradeuid="${esc(uid)}">Send Trade Invite</button>`}${frBtn}<button class="btn sm" data-close style="margin-left:auto">Close</button></div>`);
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px">${mine?"":`<button class="btn sm blue" data-tradeuid="${esc(uid)}">Send Trade Invite</button>`}${frBtn}${mine?"":`<button class="btn sm red" data-report="${esc(uid)}" data-rnick="${esc(p.nick||"")}">Report</button>`}<button class="btn sm" data-close style="margin-left:auto">Close</button></div>`);
 }
 document.addEventListener("click",async e=>{
   const pb=e.target.closest("[data-profile]"); if(pb){ openProfile(pb.dataset.profile); return; }
@@ -976,7 +976,7 @@ let AT=null; // target player {id,nick} or null = me
 function itemOptions(withNone){
   return (withNone?'<option value="">No item</option>':"")+TIERS.map((t,ti)=>`<optgroup label="${t.n}">${ITEMS.filter(i=>i.t===ti).map(i=>`<option value="${i.id}">${esc(i.name)}${i.ex?" (exclusive)":""}</option>`).join("")}</optgroup>`).join("");
 }
-function renderAdminBtn(){ $("adminBtn").hidden=!amOwner(); }
+function renderAdminBtn(){ $("adminBtn").hidden=!amOwner(); $("reportBtn").hidden=!amOwner(); if(amOwner()) startReports(); }
 $("adminBtn").addEventListener("click",()=>{ if(amOwner()) openAdmin(); });
 function openAdmin(){
   const fx=S.adminFx||{}, ev=eventActive(), sl=serverLuck(), opts=itemOptions(false);
@@ -1083,10 +1083,67 @@ async function inspect(){
     ${inv.slice(0,60).map(x=>`<div class="oitem t${x.it.t}">${art(x.it)}<span><span class="tname">${esc(x.it.name)}</span> x${x.q}</span><span class="v">${fmt(x.it.price*x.q)}</span></div>`).join("")||'<span class="muted">Empty inventory.</span>'}`;
 }
 
+/* ================= REPORT SYSTEM ================= */
+const REASONS=["Cheating or hacking","Bad nickname","Rude in trades","Scamming","Other"];
+let reportFor=null;
+document.addEventListener("click",e=>{
+  const b=e.target.closest("[data-report]"); if(!b) return;
+  reportFor={id:b.dataset.report,nick:b.dataset.rnick};
+  const last=(S.reportedAt||{})[reportFor.id]||0, wait=3600000-(Date.now()-last);
+  if(wait>0){ openModal(`<h2>Already reported</h2><p>You reported ${esc(reportFor.nick)} recently. You can report them again in ${Math.ceil(wait/60000)} minutes.</p><button class="btn" data-close>OK</button>`); return; }
+  openModal(`<h2 style="margin-bottom:6px">Report ${esc(reportFor.nick)}</h2><p class="muted" style="margin-top:0">Only the owners can see reports. ${esc(reportFor.nick)} won't know who reported them.</p>
+    <label for="repReason" class="muted" style="font-size:14px">Reason</label>
+    <select id="repReason" style="width:100%;margin:4px 0 10px">${REASONS.map(r=>`<option>${r}</option>`).join("")}</select>
+    <label for="repText" class="muted" style="font-size:14px">What happened? (optional)</label>
+    <textarea id="repText" maxlength="300" style="min-height:80px;margin-top:4px;font:15px/1.4 'Nunito Sans',sans-serif" placeholder="Tell the owners what happened"></textarea>
+    <p class="muted" id="repMsg" style="font-size:14px;min-height:1.5em;margin:6px 0"></p>
+    <div style="display:flex;gap:8px"><button class="btn" data-close>Cancel</button><button class="btn red" id="repSend">Send report</button></div>`);
+});
+document.addEventListener("click",async e=>{
+  if(e.target.id!=="repSend"||!reportFor) return;
+  e.target.disabled=true; $("repMsg").textContent="Sending…";
+  try{
+    await net.sendReport(reportFor.id,{fromNick:S.nick,targetNick:reportFor.nick,reason:$("repReason").value,text:$("repText").value.trim().slice(0,300)});
+    S.reportedAt=S.reportedAt||{}; S.reportedAt[reportFor.id]=Date.now(); save();
+    closeModal(); toast("Report sent. Thanks for helping keep the game fair!");
+  }catch(err){ e.target.disabled=false; $("repMsg").textContent=err.code==="permission-denied"?"You already reported this player in the last hour.":"Couldn't send. Try again."; }
+});
+let reports=[], reportsOn=false;
+function startReports(){
+  if(reportsOn) return; reportsOn=true;
+  net.watchReports(list=>{ reports=list; const n=list.length; $("rCount").textContent=n; $("rCount").hidden=!n; if(!$("reportOvl").hidden) renderReports(); });
+}
+$("reportBtn").addEventListener("click",()=>{ if(amOwner()){ renderReports(); $("reportOvl").hidden=false; } });
+function renderReports(){
+  const counts={}; reports.forEach(r=>counts[r.target]=(counts[r.target]||0)+1);
+  $("reportBox").innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="color:#ff8a96">🚩 Report Tab <span class="muted" style="font-size:18px">${reports.length} open</span></h2><button class="btn sm" id="rClose">Close</button></div>
+    <div class="arow" style="margin-top:10px"><select id="rBanDur" aria-label="Ban length" style="flex:0 1 200px"><option value="1">Ban: 1 hour</option><option value="24" selected>Ban: 1 day</option><option value="168">Ban: 7 days</option><option value="720">Ban: 30 days</option><option value="perm">Ban: permanent</option></select><span class="muted" style="font-size:13px">used by the Ban buttons below</span></div>
+    <div class="rlist">${reports.length?reports.map(r=>`<div class="rcard">
+      <div class="rh"><b style="font-size:17px">${esc(r.targetNick||"?")}${isOwnerNick(r.targetNick)?OTAG:""}</b><span class="rr">${esc(r.reason||"")}</span>${counts[r.target]>1?`<span class="muted" style="font-size:13px">reported by ${counts[r.target]} players</span>`:""}<span class="muted" style="font-size:13px;margin-left:auto">${r.at?new Date(r.at).toLocaleString():""}</span></div>
+      <p>${r.text?esc(r.text):'<span class="muted">No message.</span>'}</p>
+      <div class="muted" style="font-size:13px;margin-bottom:8px">Reported by ${esc(r.fromNick||"?")}</div>
+      <div class="ra"><button class="btn sm" data-profile="${esc(r.target)}">View profile</button><button class="btn sm blue" data-rinspect="${esc(r.target)}" data-n="${esc(r.targetNick||"")}">Inspect</button><button class="btn sm red" data-rkick="${esc(r.target)}">Kick</button><button class="btn sm red" data-rban="${esc(r.target)}" data-n="${esc(r.targetNick||"")}">Ban</button><button class="btn sm green" data-rdismiss="${esc(r.id)}">Dismiss</button></div>
+    </div>`).join(""):'<div class="empty">No reports. Everyone is behaving! 😇</div>'}</div>`;
+}
+$("reportBox").addEventListener("click",async e=>{
+  const b=e.target.closest("button"); if(!b||!amOwner()) return;
+  if(b.id==="rClose"){ $("reportOvl").hidden=true; return; }
+  try{
+    if(b.dataset.rdismiss){ b.disabled=true; await net.deleteReport(b.dataset.rdismiss); toast("Report dismissed."); }
+    else if(b.dataset.rkick){ b.disabled=true; await net.sendCmd(b.dataset.rkick,{type:"kick",reason:"Kicked after a report."}); toast("Player kicked."); }
+    else if(b.dataset.rban){ const d=$("rBanDur").value, until=d==="perm"?253402300799000:net.serverNowSync()+(+d)*3600000;
+      b.disabled=true; await net.setBan(b.dataset.rban,until,"Banned after a report."); await net.sendCmd(b.dataset.rban,{type:"kick",reason:"You are banned."}).catch(()=>{});
+      const ids=reports.filter(r=>r.target===b.dataset.rban).map(r=>r.id); for(const id of ids) await net.deleteReport(id).catch(()=>{});
+      toast("Banned "+esc(b.dataset.n)+(d==="perm"?" permanently.":".")); }
+    else if(b.dataset.rinspect){ AT={id:b.dataset.rinspect,nick:b.dataset.n}; $("reportOvl").hidden=true; openAdmin(); setTimeout(()=>inspect(),50); }
+  }catch(err){ toast("Failed: "+esc(err.code||err.message||err)); b.disabled=false; }
+});
+
 /* ================= UPDATES TAB ================= */
 // When you publish a new version: raise GAME_VERSION, add a line at the top of UPDATES, and set the next UPCOMING.
-const GAME_VERSION=8;
+const GAME_VERSION=9;
 const UPDATES=[
+  {v:9,date:"Dec 7, 2026",items:[["N","Report System: report players from their profile. Owners get a Report Tab with Kick, Ban and Dismiss"]]},
   {v:8,date:"Dec 6, 2026",items:[["N","Owner Admin Panel with powers, OWNER tags and worldwide events"],["N","Choose which global announcements you see (Settings → Online)"],["N","This Updates tab!"]]},
   {v:7,date:"Dec 6, 2026",items:[["N","Auto Spin speed slider, and a rarity popup at 70% speed or faster"]]},
   {v:6,date:"Dec 6, 2026",items:[["N","The Classic machine is free forever (Common to Epic only)"]]},
@@ -1096,8 +1153,8 @@ const UPDATES=[
   {v:2,date:"Dec 6, 2026",items:[["N","Online play: trading, friends, leaderboards, global announcements and unique nicknames"]]},
   {v:1,date:"Dec 6, 2026",items:[["N","RNG Simulator launched: 50 machines, 232 items, inventory, Auto Spin, pity, collection, rebirth, daily rewards and achievements"]]}
 ];
-// 18:00 Stockholm time on Dec 7 = 17:00 UTC
-const UPCOMING={v:9,name:"REPORT SYSTEM",desc:"Report players from their profile. Owners get a Report Tab.",at:Date.UTC(2026,11,7,17,0,0),comp:1000};
+// 18:00 Stockholm time on Dec 8 = 17:00 UTC
+const UPCOMING={v:10,name:"THE FINAL FIVE (Part 1)",desc:"Owner-hosted tournament: lobby, Color Panic, Red Light Green Light and Memory Madness.",at:Date.UTC(2026,11,8,17,0,0),comp:1000};
 function upcomingState(){
   if(!UPCOMING||GAME_VERSION>=UPCOMING.v) return null;
   const left=UPCOMING.at-net.serverNowSync();
@@ -1134,7 +1191,7 @@ setInterval(()=>{ if(!net||!S) return; checkDelay(); if(view==="updates") render
     document.querySelector("#loading .ring").hidden=true; return;
   }
   try{
-    net=await import(MOCK?"./net-mock.js?v=8":"./net-firebase.js?v=8");
+    net=await import(MOCK?"./net-mock.js?v=9":"./net-firebase.js?v=9");
     $("loadMsg").textContent="Signing in…";
     ME=await net.init();
     await net.serverNow().catch(()=>{});

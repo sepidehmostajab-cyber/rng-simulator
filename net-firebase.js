@@ -203,4 +203,8 @@ export function watchCmds(cb){ return onSnapshot(collection(db, "inbox", uid, "c
 export async function deleteCmd(id){ await deleteDoc(doc(db, "inbox", uid, "cmds", id)); }
 export async function readSave(id){ const s = await getDoc(doc(db, "saves", id)); if (!s.exists()) return null; try { return JSON.parse(s.data().data); } catch(e){ return null; } }
 export async function announceMsg(nick, text){ await addDoc(collection(db, "announcements"), { uid, nick, kind: "msg", text, owner: true, at: serverTimestamp() }); }
+/* ---- reports ---- */
+export async function sendReport(target, r){ await setDoc(doc(db, "reports", uid + "_" + target), { ...r, from: uid, target, status: "open", at: serverTimestamp() }); }
+export function watchReports(cb){ return onSnapshot(query(collection(db, "reports"), orderBy("at", "desc"), limit(100)), s => cb(s.docs.map(d => norm(d.id, d.data({ serverTimestamps: "estimate" })))), () => cb([])); }
+export async function deleteReport(id){ await deleteDoc(doc(db, "reports", id)); }
 export const isMock = false;

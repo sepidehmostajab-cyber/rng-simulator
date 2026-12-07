@@ -78,4 +78,7 @@ export function watchCmds(cb){ return watch(() => { const out = []; const pre = 
 export async function deleteCmd(id){ del("inbox/" + uid + "/cmds/" + id); }
 export async function readSave(id){ const s = get("saves/" + id); return s ? JSON.parse(s.data) : null; }
 export async function announceMsg(nick, text){ put("announcements/" + newId(), { uid, nick, kind: "msg", text, owner: true, at: now() }); }
+export async function sendReport(target, r){ put("reports/" + uid + "_" + target, { ...r, from: uid, target, status: "open", at: now() }); }
+export function watchReports(cb){ return watch(() => list("reports").sort((a, b) => b.at - a.at).slice(0, 100), cb); }
+export async function deleteReport(id){ del("reports/" + id); }
 export const isMock = true;
