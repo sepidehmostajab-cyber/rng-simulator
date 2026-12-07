@@ -588,7 +588,7 @@ async function openProfile(uid){
   openModal(`<div style="text-align:center">${avatar(p.avatar||0,96)}<h2 style="margin:10px 0 2px">${pName(p)}</h2>
     <div class="muted">${esc(p.title||"")}</div><div style="margin:6px 0 14px"><span class="on ${isOnline(p)?"yes":""}"></span>${isOnline(p)?"Online":"Offline"}</div></div>
     <div class="kv">${kv.map(([k,v])=>`<div><small>${k}</small><b>${v}</b></div>`).join("")}</div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px">${mine?"":`<button class="btn sm blue" data-tradeuid="${esc(uid)}">Send Trade Invite</button>`}${frBtn}${mine?"":`<button class="btn sm red" data-report="${esc(uid)}" data-rnick="${esc(p.nick||"")}">Report</button>`}<button class="btn sm" data-close style="margin-left:auto">Close</button></div>`);
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px">${mine?"":`<button class="btn sm blue" data-tradeuid="${esc(uid)}">Send Trade Invite</button>`}${frBtn}${mine||!(reportsLive()||amOwner())?"":`<button class="btn sm red" data-report="${esc(uid)}" data-rnick="${esc(p.nick||"")}">Report</button>`}<button class="btn sm" data-close style="margin-left:auto">Close</button></div>`);
 }
 document.addEventListener("click",async e=>{
   const pb=e.target.closest("[data-profile]"); if(pb){ openProfile(pb.dataset.profile); return; }
@@ -1141,7 +1141,12 @@ $("reportBox").addEventListener("click",async e=>{
 
 /* ================= UPDATES TAB ================= */
 // When you publish a new version: raise GAME_VERSION, add a line at the top of UPDATES, and set the next UPCOMING.
-const GAME_VERSION=9;
+// Report System goes public at 12:00 Stockholm time on Dec 7 (= 11:00 UTC). Owners can use it before that.
+const REPORTS_AT=Date.UTC(2026,11,7,11,0,0);
+const reportsLive=()=>!!net && net.serverNowSync()>=REPORTS_AT;
+const GAME_VERSION_MAX=9;
+let GAME_VERSION=8;
+function liveVersion(){ return reportsLive()?9:8; }
 const UPDATES=[
   {v:9,date:"Dec 7, 2026",items:[["N","Report System: report players from their profile. Owners get a Report Tab with Kick, Ban and Dismiss"]]},
   {v:8,date:"Dec 6, 2026",items:[["N","Owner Admin Panel with powers, OWNER tags and worldwide events"],["N","Choose which global announcements you see (Settings → Online)"],["N","This Updates tab!"]]},
@@ -1154,14 +1159,20 @@ const UPDATES=[
   {v:1,date:"Dec 6, 2026",items:[["N","RNG Simulator launched: 50 machines, 232 items, inventory, Auto Spin, pity, collection, rebirth, daily rewards and achievements"]]}
 ];
 // 18:00 Stockholm time on Dec 8 = 17:00 UTC
-const UPCOMING={v:10,name:"THE FINAL FIVE (Part 1)",desc:"Owner-hosted tournament: lobby, Color Panic, Red Light Green Light and Memory Madness.",at:Date.UTC(2026,11,8,17,0,0),comp:1000};
+const UPCOMINGS=[
+  {v:9,name:"REPORT SYSTEM",desc:"Report players from their profile. Owners get a Report Tab.",at:REPORTS_AT,comp:1000,auto:true},
+  {v:10,name:"THE FINAL FIVE (Part 1)",desc:"Owner-hosted tournament: lobby, Color Panic, Red Light Green Light and Memory Madness.",at:Date.UTC(2026,11,8,17,0,0),comp:1000}
+];
+let UPCOMING=null;
+function pickUpcoming(){ GAME_VERSION=liveVersion(); UPCOMING=UPCOMINGS.find(u=>u.v>GAME_VERSION)||null; }
 function upcomingState(){
+  pickUpcoming();
   if(!UPCOMING||GAME_VERSION>=UPCOMING.v) return null;
   const left=UPCOMING.at-net.serverNowSync();
   return {left, late:left<=0};
 }
 function checkDelay(){
-  const u=upcomingState(); if(!S||!u||!u.late||BLOCKED) return;
+  const u=upcomingState(); if(!S||!u||!u.late||BLOCKED||UPCOMING.auto) return;
   S.delayPaid=S.delayPaid||[]; if(S.delayPaid.includes(UPCOMING.v)) return;
   S.delayPaid.push(UPCOMING.v); S.money+=UPCOMING.comp; S.stats.earned+=UPCOMING.comp;
   save(); cloudSave(true); renderTop();
@@ -1176,12 +1187,17 @@ function renderUpNext(){
     ? `<div class="upnext late"><div class="muted">Coming soon</div><h2>🔜 ${esc(UPCOMING.name)}</h2><div class="cd">Sorry, the owner forgot to publish. Sadly it's delayed until tomorrow or later.</div><p style="margin:0">Here's <b>${fmt(UPCOMING.comp)}</b> for your patience! ${S&&S.delayPaid&&S.delayPaid.includes(UPCOMING.v)?"(already added to your money ✓)":""}</p></div>`
     : `<div class="upnext"><div class="muted">Coming soon</div><h2>🔜 ${esc(UPCOMING.name)}</h2><p class="muted" style="margin:4px 0 0">${esc(UPCOMING.desc)}</p><div class="cd">${cdText(u.left)}</div><div class="muted">Arrives ${esc(when)}</div></div>`;
 }
+let lastLive=null;
 function renderUpdates(){
   renderUpNext();
-  $("upLog").innerHTML=UPDATES.map(u=>`<div class="uv"><h3>Update ${u.v}${u.v===GAME_VERSION?' <span class="tagN">NEWEST</span>':""}<small>${esc(u.date)}</small></h3><ul>${u.items.map(([t,x])=>`<li><span class="${t==="B"?"tagB":"tagN"}">${t==="B"?"BUG FIXED":"NEW"}</span>${esc(x)}</li>`).join("")}</ul></div>`).join("");
+  $("upLog").innerHTML=UPDATES.filter(u=>u.v<=GAME_VERSION).map(u=>`<div class="uv"><h3>Update ${u.v}${u.v===GAME_VERSION?' <span class="tagN">NEWEST</span>':""}<small>${esc(u.date)}</small></h3><ul>${u.items.map(([t,x])=>`<li><span class="${t==="B"?"tagB":"tagN"}">${t==="B"?"BUG FIXED":"NEW"}</span>${esc(x)}</li>`).join("")}</ul></div>`).join("");
   if(S && (S.seenVer||0)<GAME_VERSION){ S.seenVer=GAME_VERSION; save(); renderNav(); }
 }
-setInterval(()=>{ if(!net||!S) return; checkDelay(); if(view==="updates") renderUpNext(); },1000);
+setInterval(()=>{ if(!net||!S) return; checkDelay();
+  const lv=liveVersion();
+  if(lastLive!==null && lv!==lastLive){ toast("<b>🎉 New update is live: "+esc(UPDATES.find(u=>u.v===lv)?UPDATES.find(u=>u.v===lv).items[0][1]:"")+"</b>"); sfx("win",5); renderNav(); if(view==="updates") renderUpdates(); }
+  lastLive=lv;
+  if(view==="updates") renderUpNext(); },1000);
 
 /* ---------- startup ---------- */
 (async()=>{
@@ -1191,7 +1207,7 @@ setInterval(()=>{ if(!net||!S) return; checkDelay(); if(view==="updates") render
     document.querySelector("#loading .ring").hidden=true; return;
   }
   try{
-    net=await import(MOCK?"./net-mock.js?v=9":"./net-firebase.js?v=9");
+    net=await import(MOCK?"./net-mock.js?v=10":"./net-firebase.js?v=9");
     $("loadMsg").textContent="Signing in…";
     ME=await net.init();
     await net.serverNow().catch(()=>{});
