@@ -41,7 +41,11 @@ button{cursor:pointer}
 .pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:var(--panel2);border:1px solid var(--line);font-weight:800;font-size:14px;white-space:nowrap}
 input[type=text],input[type=search],select,textarea{background:#0d0719;border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:16px;min-height:44px;color:var(--ink)}
 textarea{width:100%;font:13px/1.4 ui-monospace,monospace;min-height:90px}
-.t0{--tc:#b7bccf}.t1{--tc:#4ade80}.t2{--tc:#38bdf8}.t3{--tc:#b65cff}.t4{--tc:#ffc53d}.t5{--tc:#ff3b4f}.t6{--tc:#fff3a8}.t7{--tc:#ff7ad9}.t8{--tc:#ff00c8}.t9{--tc:#18ffd1}
+.t0{--tc:#b7bccf}.t1{--tc:#4ade80}.t2{--tc:#38bdf8}.t3{--tc:#b65cff}.t4{--tc:#ffc53d}.t5{--tc:#ff3b4f}.t6{--tc:#fff3a8}.t7{--tc:#ff7ad9}.t8{--tc:#ff00c8}.t9{--tc:#18ffd1}.t10{--tc:#ff1f3d}.t11{--tc:#ffe9a6}
+.t10 .tname,.tname.t10{color:#ff1f3d;text-shadow:2px 0 #000,-2px 0 #ff1f3d80;animation:glt 1.2s steps(2) infinite}
+@keyframes glt{0%,90%{transform:none}92%{transform:translate(2px,-1px) skewX(-8deg)}96%{transform:translate(-2px,1px)}}
+.t11 .tname,.tname.t11{color:#fff8e0;text-shadow:0 0 8px #ffd54a,0 0 16px #ffd54a}
+.glitch{animation:glt 1s steps(2) infinite}
 .tname{color:var(--tc);font-weight:800}
 .t7 .tname,.tname.t7{background:linear-gradient(90deg,#ff5f6d,#ffc371,#5bff9c,#4fc3ff,#c86bff,#ff5f6d);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:rb 3s linear infinite}
 @keyframes rb{to{background-position:200% 0}}
@@ -353,6 +357,30 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
 </section>
 
 
+<!-- CRAFTER -->
+<style>
+.craftgrid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:16px}
+@media(max-width:860px){.craftgrid{grid-template-columns:minmax(0,1fr)}}
+.cbench{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap}
+.cslot{width:150px;min-height:150px;border-radius:18px;border:2px dashed var(--line);background:#0d0719;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:10px;text-align:center;font-size:13px;color:inherit}
+.cslot.t0,.cslot.t1,.cslot.t2,.cslot.t3,.cslot.t4,.cslot.t5,.cslot.t6,.cslot.t7,.cslot.t8,.cslot.t9,.cslot.t10,.cslot.t11{border-style:solid;border-color:var(--tc);box-shadow:0 0 18px color-mix(in srgb,var(--tc) 40%,transparent)}
+.cslot svg{width:70px;height:70px;filter:drop-shadow(0 0 10px var(--tc))}
+.cres{border-style:solid}
+.cplus{font:700 34px "Chakra Petch",sans-serif;color:var(--soft)}
+.forging .cslot{animation:forge .15s linear infinite}
+.forging .cres{animation:forgeGlow .3s ease-in-out infinite alternate}
+@keyframes forge{0%{transform:translate(-3px,0) rotate(-2deg)}50%{transform:translate(3px,0) rotate(2deg)}100%{transform:none}}
+@keyframes forgeGlow{from{box-shadow:0 0 10px #ffc53d}to{box-shadow:0 0 50px #ffc53d,0 0 90px #ff4fd8}}
+.craftlock{text-align:center;padding:30px 18px}
+.anvil svg{width:min(240px,70%);height:auto;filter:drop-shadow(0 0 30px #b14dff88)}
+.craftlock h2{font-size:clamp(24px,4vw,34px);margin:10px 0}
+@media(max-width:600px){.cslot{width:120px;min-height:120px}}
+</style>
+<section id="v-crafter" class="view" hidden>
+  <h1 style="font-size:clamp(28px,4vw,40px);margin-bottom:14px">⚒️ Crafter</h1>
+  <div id="crafterBody"></div>
+</section>
+
 <!-- TRADE -->
 <style>
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
@@ -544,7 +572,7 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
 .blackout{position:fixed;inset:0;z-index:60;background:#000;display:grid;place-items:center;text-align:center;padding:20px}
 .blackout[hidden]{display:none}
 .blackout .msg{font:700 clamp(24px,5vw,48px) "Chakra Petch";color:#fff;opacity:0;letter-spacing:.06em;transition:opacity 2.5s}
-.blackout .msg.on{opacity:1}
+.blackout .msg.show{opacity:1}
 .shake{animation:shk .5s linear 3}
 @keyframes shk{0%,100%{transform:none}20%{transform:translate(-8px,4px)}40%{transform:translate(7px,-5px)}60%{transform:translate(-5px,-4px)}80%{transform:translate(6px,5px)}}
 .toasts{position:fixed;top:12px;right:12px;z-index:70;display:grid;gap:8px;width:min(92vw,360px)}
@@ -623,6 +651,18 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
 .evbar span{padding:6px 12px;border-radius:999px;font-weight:800;font-size:14px;background:linear-gradient(90deg,#3a0008,#6b4a00);border:1px solid #ffc53d;color:#ffe08a;box-shadow:0 0 14px #ffc53d55}
 .evbar span.abuse{background:linear-gradient(90deg,#ff5f6d,#ffc371,#5bff9c,#4fc3ff,#c86bff,#ff5f6d);background-size:300% 100%;animation:rbg 3s linear infinite;color:#160b29;border-color:#fff}
 .evbar b{font-family:"Chakra Petch",sans-serif}
+.ann.t10{background:#000;color:#ff1f3d;font-family:"Chakra Petch";letter-spacing:.06em;border-color:#ff1f3d;box-shadow:0 0 50px #ff1f3d;animation:tin .4s,glitch .25s steps(2) 8}
+.ann.t11{background:linear-gradient(90deg,#fff8e0,#ffe08a,#fff8e0);color:#4a3600;border-color:#fff;box-shadow:0 0 60px #ffd54a,0 0 120px #fff3a8}
+.ann.t11 small{color:#6a5200}
+.rpop.t10{background:#000;color:#ff1f3d;animation:rpop .25s,glitch .2s steps(2) 4}
+.rpop.t11{background:#fff8e0;color:#6a4b00;border-color:#ffd54a}
+.reveal.t10 .card{background:radial-gradient(circle at 50% 30%,#3a0006,#000);border-color:#ff1f3d;animation:rin .6s,glitch .3s steps(2) 3}
+.reveal.t11 .card{background:radial-gradient(circle at 50% 20%,#fffbe8,#ffe9a6 45%,#7a5a10);color:#3a2a00;border-color:#fff;box-shadow:0 0 90px #ffd54a,0 0 160px #fff}
+.reveal.t11 .card .muted{color:#6a5200}
+.blackout>div{width:min(100%,900px)}
+.blackout.holy{background:radial-gradient(circle,#fffdf2,#ffe9a6 60%,#c9a227)}
+.blackout.holy .msg{color:#6a4b00;text-shadow:0 0 20px #fff}
+.blackout.ede .msg{color:#ff1f3d;animation:glitch .2s steps(2) infinite}
 .ann.amsg{background:linear-gradient(90deg,#4a0008,#7a5a00,#4a0008);color:#fff3c4;border-color:#ffc53d;box-shadow:0 0 30px #ffc53d}
 .apanel{width:min(100%,1100px);max-height:94vh;overflow:auto;border-radius:22px;padding:20px;background:linear-gradient(180deg,#2a0a12,#120612);border:2px solid #ffc53d;box-shadow:0 0 60px #ff3b4f66}
 .apanel h2{color:#ffd54a}
@@ -648,8 +688,8 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
 window.addEventListener("error",function(e){var m=document.getElementById("loadMsg"),l=document.getElementById("loading");if(m&&l&&!l.hidden){m.textContent="Error: "+(e.message||"a file didn't load")+". Try Ctrl+F5.";}});
 setTimeout(function(){var m=document.getElementById("loadMsg"),l=document.getElementById("loading");if(m&&l&&!l.hidden&&m.textContent==="Connecting…"){m.innerHTML="Still connecting… If this doesn't go away, press <b>Ctrl+F5</b>.";}},12000);
 </script>
-<script src="firebase-config.js?v=14"></script>
-<script src="logic.js?v=14"></script>
-<script type="module" src="app.js?v=14"></script>
+<script src="firebase-config.js?v=17"></script>
+<script src="logic.js?v=17"></script>
+<script type="module" src="app.js?v=17"></script>
 </body>
 </html>

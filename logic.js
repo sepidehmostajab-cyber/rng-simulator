@@ -11,7 +11,9 @@ const TIERS = [
   {k:"divine",     n:"Divine",       p:5e-6,  a:2.4, v:9e5,   c:"#fff3a8"},
   {k:"secret",     n:"Secret",       p:1e-7,  a:2.8, v:1e7,   c:"#ff7ad9"},
   {k:"impossible", n:"Impossible",   p:1e-10, a:1.2, v:1e10,  c:"#ff00c8"},
-  {k:"undiscovered",n:"Undiscovered",p:1e-13, a:1.2, v:1e12,  c:"#18ffd1"}
+  {k:"undiscovered",n:"Undiscovered",p:1e-13, a:1.2, v:1e12,  c:"#18ffd1"},
+  {k:"ede",        n:"EDE!!!!",      p:1e-15, a:1.2, v:1e14,  c:"#ff1f3d"},
+  {k:"holy",       n:"Holy",         p:1e-17, a:1.2, v:1e16,  c:"#ffe9a6"}
 ];
 const PRICE_EDGE = 1.2;          // on average a spin pays back 1.2x its price (jackpot tiers not counted)
 const PITY_SPINS = 150;
@@ -43,8 +45,10 @@ const LORE = [
   "Do not look at it for too long.","It remembers every spin.","Glows brighter when you win."
 ];
 const ITEMS = [];
+const NEW_SHAPES = ["sword","shield","potion","skull","key","flame","snowflake","planet","trophy","mushroom","eye","feather"];
+const OLD_TIER_COUNT = 10;   // tiers 0-9 keep their items and ids forever
 (function build(){
-  for(let t=0;t<TIERS.length;t++){
+  for(let t=0;t<OLD_TIER_COUNT;t++){
     const r = mulberry(1000+t*77), [adj,noun]=WORDS[t], used=new Set(), list=[];
     let guard=0;
     while(list.length<COUNTS[t] && guard++<5000){
@@ -64,6 +68,18 @@ const ITEMS = [];
     ["Rebirth Crest I",5,"crest",190],["Rebirth Crest II",6,"crest",160],["Rebirth Crest III",6,"crest",120],["Rebirth Crest IV",7,"crest",90],["Rebirth Crest V",7,"crest",300]
   ];
   EX.forEach(([nm,t,shape,hue])=>ITEMS.push({id:ITEMS.length,t,name:nm,shape:shape==="crest"?"crown":shape,hue,desc:"Exclusive. Cannot be rolled from machines.",w:0,price:Math.round(TIERS[t].v*1.5),ex:true}));
+  // Update 10: EDE!!!! and Holy items (added after everything else so old item ids never change)
+  const NEW=[
+    [10,[["EDE!!!! Core","skull",0,"The game wasn't built to hold this."],["Broken Pixel Sword","sword",350,"It cuts through the screen."],["Red Static Eye","eye",355,"It blinks when you aren't looking."],["Error Flame","flame",5,"Burns at 404 degrees."],["Glitched Planet","planet",345,"A world that crashed."],["Corrupted Key","key",0,"Opens a door that shouldn't exist."]]],
+    [11,[["Holy Halo","feather",48,"Light pours out of it."],["Shield of Dawn","shield",45,"Nothing can break it."],["Angel's Potion","potion",50,"One drop heals everything."],["Holy Snowflake","snowflake",52,"No two are ever the same."],["Golden Trophy of Heaven","trophy",46,"Given to the luckiest soul."]]]
+  ];
+  for(const [t,list] of NEW){
+    const fs=[0.7,1.3,0.9,1.1,1.0,0.95].slice(0,list.length), Z=fs.reduce((a,f)=>a+1/f,0), c=Z/fs.length;
+    list.forEach(([nm,shape,hue,desc],i)=>ITEMS.push({id:ITEMS.length,t,name:nm,shape,hue,desc,w:(1/fs[i])/Z,price:Math.round(TIERS[t].v*fs[i]*c),ex:false}));
+  }
+  // a few new-shape items for the crafter (Mythical to Undiscovered), so the new shapes show up more
+  [["Crafted Mushroom Crown",5,"mushroom",120],["Forged Star Shield",6,"shield",200],["Crafter's Golden Key",7,"key",48],["Anvil-Born Planet",8,"planet",280],["Ever-Frost Snowflake",9,"snowflake",190]]
+    .forEach(([nm,t,shape,hue])=>ITEMS.push({id:ITEMS.length,t,name:nm,shape,hue,desc:"Can only be made in the Crafter.",w:0,price:Math.round(TIERS[t].v*2),ex:true,craft:true}));
 })();
 const BY_TIER = TIERS.map((_,t)=>ITEMS.filter(i=>i.t===t && !i.ex));
 const DAILY_EX = ["Weekly Star","Calendar Crown","Sunday Sun","Loyal Heart"].map(n=>ITEMS.find(i=>i.name===n).id);
@@ -74,8 +90,12 @@ function tierDist(luck){
   const w = TIERS.map(t=>t.p*Math.pow(luck,t.a)), s = w.reduce((a,b)=>a+b,0);
   return w.map(x=>x/s);
 }
+/* Update 10 release switch (set by the online layer: on at release time, and always for owners) */
+const FEATURES = {newTiers:true};
+function setFeatures(f){ Object.assign(FEATURES,f); }
+const maxRollTier = ()=> FEATURES.newTiers ? TIERS.length-1 : 9;
 function machineDist(m, luck){
-  const d = tierDist(luck), max = MACHINES[m].maxTier;
+  const d = tierDist(luck), max = Math.min(MACHINES[m].maxTier, maxRollTier());
   let s = 0; for(let t=0;t<=max;t++) s += d[t];
   return d.map((p,t)=> t<=max ? p/s : 0);
 }
@@ -278,6 +298,10 @@ const ACH = [
   ["secret","Shhh...","Get a Secret item.",s=>s.stats.best>=7,{free:75,title:"Secret Keeper"}],
   ["imp","The Impossible Discovery","Get an Impossible item.",s=>s.stats.best>=8,{free:200,title:"The Impossible"}],
   ["und","Into the Unknown","Get an Undiscovered item.",s=>s.stats.best>=9,{free:500,title:"???"}],
+  ["ede","EDE!!!!","Get an EDE!!!! item.",s=>s.stats.best>=10,{free:1000,title:"EDE!!!!"}],
+  ["holy","Holy Moly","Get a Holy item.",s=>s.stats.best>=11,{free:2500,title:"Holy One"}],
+  ["craft1","First Craft","Combine two items in the Crafter.",s=>(s.stats.crafts||0)>=1,{free:50}],
+  ["craft50","Master Crafter","Craft 50 times.",s=>(s.stats.crafts||0)>=50,{free:250,title:"Master Crafter"}],
   ["mil","Millionaire","Have $1,000,000 at once.",s=>s.money>=1e6,{free:20,title:"Millionaire"}],
   ["bil","Billionaire","Have $1,000,000,000 at once.",s=>s.money>=1e9,{free:100,title:"Billionaire"}],
   ["earn1m","Big Seller","Earn $1,000,000 in total.",s=>s.stats.earned>=1e6,{free:15}],
@@ -343,6 +367,29 @@ function escrowFinish(s,received,partnerNick,now){
 }
 function offerValue(o){ let v=o.money||0; for(const k in (o.items||{})) v+=(ITEMS[+k]?ITEMS[+k].price:0)*o.items[k]; return v; }
 
+/* ---------- Crafter: 2 items of the same rarity + $10M -> 1 random item of the next rarity ---------- */
+const CRAFTER_UNLOCK = 1e9, CRAFT_COST = 1e7;
+function unlockCrafter(s){ if(s.crafter) return {ok:false,reason:"already"}; if(s.money<CRAFTER_UNLOCK) return {ok:false,reason:"money"}; s.money-=CRAFTER_UNLOCK; s.crafter=true; return {ok:true}; }
+function craftable(it){ return it && !it.ex && it.t < TIERS.length-1 && (it.t+1)<=maxRollTier(); }
+function craft(s,a,b,now){
+  if(!s.crafter) return {ok:false,reason:"locked"};
+  const A=ITEMS[a], B=ITEMS[b];
+  if(!craftable(A)||!craftable(B)) return {ok:false,reason:"item"};
+  if(A.t!==B.t) return {ok:false,reason:"rarity"};
+  const ea=s.inv[String(a)], eb=s.inv[String(b)];
+  if(!ea||!eb||ea.lock||eb.lock) return {ok:false,reason:"own"};
+  if(a===b && ea.q<2) return {ok:false,reason:"own"};
+  if(s.money<CRAFT_COST) return {ok:false,reason:"money"};
+  s.money-=CRAFT_COST;
+  for(const id of [a,b]){ const e=s.inv[String(id)]; e.q--; if(e.q<=0) delete s.inv[String(id)]; }
+  const t=A.t+1;
+  // small chance of a special crafted item (only made in the Crafter)
+  const special=ITEMS.filter(i=>i.craft&&i.t===t);
+  const it = special.length && rand()<0.08 ? special[Math.floor(rand()*special.length)] : pickItem(t);
+  addItem(s,it.id,now); s.stats.crafts=(s.stats.crafts||0)+1;
+  return {ok:true,item:it,tier:t};
+}
+
 /* owner commands sent to a player's inbox */
 function applyCmd(s,c,now){
   const n=Math.floor(+c.amount||0);
@@ -375,6 +422,7 @@ function oneIn(p){
 return {TIERS,ITEMS,BY_TIER,MACHINES,ACH,DAILY,COLL_MILESTONES,PITY_SPINS,tierDist,machineDist,pityTier,newState,spin,sell,sellAll,invValue,invCount,capacity,
   unlockMachine,emergencySpin,isBankrupt,rebirth,rebirthCost,dailyState,claimDaily,checkCollection,checkAch,collectionPct,collBonus,
   luckBonus,effLuck,boostMult,canAfford,fmt,oneIn,setRand,addItem,dayKey,REBIRTH_LUCK,baseOdds,WORLD,setWorld,applyCmd,unlockAll,
-  escrowStart,escrowAdd,escrowRemove,escrowMoney,escrowReturn,escrowFinish,validOffer,offerValue};
+  escrowStart,escrowAdd,escrowRemove,escrowMoney,escrowReturn,escrowFinish,validOffer,offerValue,
+  FEATURES,setFeatures,maxRollTier,unlockCrafter,craft,craftable,CRAFTER_UNLOCK,CRAFT_COST,NEW_SHAPES};
 })();
 if (typeof module!=="undefined") module.exports=G;

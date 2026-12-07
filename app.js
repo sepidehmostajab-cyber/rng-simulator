@@ -1,4 +1,5 @@
 const MOCK=new URLSearchParams(location.search).has("mock");
+G.setFeatures({newTiers:false}); // turned on at release time (or for owners)
 let net;
 const {TIERS,ITEMS,MACHINES,ACH,DAILY,COLL_MILESTONES,PITY_SPINS,fmt,oneIn}=G;
 const $=id=>document.getElementById(id);
@@ -36,13 +37,27 @@ const P={
  moon:'<path d="M42 8A25 25 0 1 0 56 44 20 20 0 1 1 42 8Z"/>',
  bolt:'<path d="M36 4L12 36H30L26 60L52 26H34Z"/>',
  ring:'<circle cx="32" cy="36" r="18" fill="none" stroke-width="9" stroke="currentColor"/><path d="M24 10h16l6 8-14 10-14-10Z"/>',
- cube:'<path d="M32 6L56 19V45L32 58L8 45V19Z"/><path d="M8 19L32 32L56 19M32 32V58" stroke="#0005" stroke-width="2" fill="none"/>'
+ cube:'<path d="M32 6L56 19V45L32 58L8 45V19Z"/><path d="M8 19L32 32L56 19M32 32V58" stroke="#0005" stroke-width="2" fill="none"/>',
+ sword:'<path d="M44 6L58 6L58 20L30 48L22 40Z"/><path d="M14 38L26 50L22 54L18 50L12 56L8 52L14 46L10 42Z"/>',
+ shield:'<path d="M32 5L54 13V30C54 44 44 54 32 59C20 54 10 44 10 30V13Z"/><path d="M32 12V52M17 28H47" stroke="#fff5" stroke-width="2.5" fill="none"/>',
+ potion:'<path d="M26 5H38V20C47 24 53 32 53 41C53 52 44 59 32 59C20 59 11 52 11 41C11 32 17 24 26 20Z"/><rect x="23" y="3" width="18" height="6" rx="2"/><path d="M15 40H49" stroke="#fff6" stroke-width="2.5"/>',
+ skull:'<path d="M32 5C17 5 8 15 8 29C8 37 12 43 18 46V56H46V46C52 43 56 37 56 29C56 15 47 5 32 5Z"/><circle cx="22" cy="30" r="6" fill="#120818"/><circle cx="42" cy="30" r="6" fill="#120818"/><path d="M29 42L32 37L35 42Z" fill="#120818"/>',
+ key:'<circle cx="20" cy="22" r="14"/><circle cx="20" cy="22" r="6" fill="#120818"/><path d="M30 30L56 56L50 60L46 56L42 60L38 56L42 52L26 36Z"/>',
+ flame:'<path d="M32 4C36 16 50 22 50 40C50 52 42 60 32 60C22 60 14 52 14 40C14 30 20 24 24 18C26 26 28 28 31 30C31 20 30 12 32 4Z"/><path d="M32 34C35 40 40 43 40 49C40 54 36 57 32 57C28 57 24 54 24 49C24 44 29 40 32 34Z" fill="#fff8"/>',
+ snowflake:'<g stroke="currentColor" stroke-width="6" stroke-linecap="round" fill="none"><path d="M32 4V60M8 18L56 46M8 46L56 18"/><path d="M24 8L32 14L40 8M24 56L32 50L40 56" stroke-width="4"/></g><circle cx="32" cy="32" r="7"/>',
+ planet:'<circle cx="32" cy="32" r="18"/><ellipse cx="32" cy="34" rx="29" ry="8" fill="none" stroke="currentColor" stroke-width="4" transform="rotate(-18 32 34)"/>',
+ trophy:'<path d="M18 6H46V24C46 33 40 39 32 39C24 39 18 33 18 24Z"/><path d="M18 10H8C8 22 13 26 18 26M46 10H56C56 22 51 26 46 26" fill="none" stroke="currentColor" stroke-width="4"/><rect x="28" y="38" width="8" height="10"/><rect x="18" y="48" width="28" height="9" rx="2"/>',
+ mushroom:'<path d="M6 32C6 16 18 6 32 6C46 6 58 16 58 32Z"/><rect x="23" y="31" width="18" height="26" rx="6"/><circle cx="22" cy="20" r="5" fill="#fff8"/><circle cx="40" cy="16" r="4" fill="#fff8"/><circle cx="46" cy="26" r="3" fill="#fff8"/>',
+ eye:'<path d="M2 32C12 16 22 10 32 10C42 10 52 16 62 32C52 48 42 54 32 54C22 54 12 48 2 32Z"/><circle cx="32" cy="32" r="12" fill="#120818"/><circle cx="36" cy="28" r="4" fill="#fff"/>',
+ feather:'<path d="M50 4C28 8 14 26 14 46L10 58L16 56L20 48C40 46 56 30 50 4Z"/><path d="M48 8L18 50" stroke="#0005" stroke-width="2"/>'
 };
 function art(it, unknown){
   const sh=P[it.shape]||P.gem;
   if(unknown) return `<svg viewBox="0 0 64 64" aria-hidden="true"><g fill="#1d1430" stroke="#3b2a58" stroke-width="2" color="#1d1430">${sh}</g><text x="32" y="40" text-anchor="middle" font-family="Chakra Petch" font-size="22" fill="#7d6aa0">?</text></svg>`;
   const h=it.hue, t=it.t, l=t>=6?70:55;
-  const extra = t>=7 ? `<circle cx="32" cy="32" r="30" fill="none" stroke="hsl(${(h+120)%360} 100% 70%)" stroke-width="1.5" stroke-dasharray="3 5"/>` : "";
+  let extra = t>=7 ? `<circle cx="32" cy="32" r="30" fill="none" stroke="hsl(${(h+120)%360} 100% 70%)" stroke-width="1.5" stroke-dasharray="3 5"/>` : "";
+  if(t===10) return `<svg viewBox="0 0 64 64" aria-hidden="true" class="glitch"><g fill="#000" stroke="#ff1f3d" stroke-width="2" color="#000" transform="translate(-2 1)" opacity=".8">${sh}</g><g fill="#ff1f3d" stroke="#120000" stroke-width="2" stroke-linejoin="round" color="#ff1f3d" transform="translate(1 -1)">${sh}</g><path d="M4 22H60M4 40H60" stroke="#000" stroke-width="3" opacity=".7"/></svg>`;
+  if(t===11) return `<svg viewBox="0 0 64 64" aria-hidden="true"><ellipse cx="32" cy="7" rx="15" ry="4" fill="none" stroke="#ffd54a" stroke-width="2.5"/><g fill="#fff8e0" stroke="#e8b923" stroke-width="2.5" stroke-linejoin="round" color="#fff8e0">${sh}</g><ellipse cx="25" cy="22" rx="7" ry="4" fill="#fff" opacity=".8" transform="rotate(-30 25 22)"/></svg>`;
   return `<svg viewBox="0 0 64 64" aria-hidden="true">${extra}<g fill="hsl(${h} 80% ${l}%)" stroke="hsl(${h} 70% ${l-28}%)" stroke-width="2" stroke-linejoin="round" color="hsl(${h} 80% ${l}%)">${sh}</g><ellipse cx="25" cy="22" rx="7" ry="4" fill="#fff" opacity=".45" transform="rotate(-30 25 22)"/></svg>`;
 }
 function avatar(i,size){
@@ -67,7 +82,7 @@ function sfx(kind,tier){
   else if(kind==="sell") {tone(880,.08,"triangle",.15);tone(1320,.1,"triangle",.12,.06);}
   else if(kind==="bad") tone(150,.25,"sawtooth",.12);
   else if(kind==="win"){
-    const base=[330,392,440,523,587,659,784,880,988,1047][tier||0];
+    const base=[330,392,440,523,587,659,784,880,988,1047,1175,1319][tier||0]||1319;
     tone(base,.15,"triangle",.2); if(tier>=2) tone(base*1.25,.15,"triangle",.18,.08); if(tier>=3) tone(base*1.5,.3,"triangle",.18,.16);
     if(tier>=5){ tone(base*2,.5,"sawtooth",.12,.26); tone(base*.5,.6,"sine",.25,0); }
   }
@@ -108,11 +123,11 @@ function confStep(){
 function shake(){ if(!S.settings.shake||S.settings.reduce) return; document.body.classList.remove("shake"); void document.body.offsetWidth; document.body.classList.add("shake"); setTimeout(()=>document.body.classList.remove("shake"),1600); }
 
 /* ---------- navigation ---------- */
-const VIEWS=[["spin","Spin"],["machines","Machines"],["inventory","Inventory"],["trade","Trade"],["friends","Friends"],["collection","Collection"],["rebirth","Rebirth"],["daily","Daily Rewards"],["leaderboards","Leaderboards"],["achievements","Achievements"],["profile","Profile"],["settings","Settings"],["rules","Rules"],["updates","Updates"]];
+const VIEWS=[["spin","Spin"],["machines","Machines"],["inventory","Inventory"],["crafter","Crafter"],["trade","Trade"],["friends","Friends"],["collection","Collection"],["rebirth","Rebirth"],["daily","Daily Rewards"],["leaderboards","Leaderboards"],["achievements","Achievements"],["profile","Profile"],["settings","Settings"],["rules","Rules"],["updates","Updates"]];
 let view="spin";
 function renderNav(){
   const dailyReady=S&&G.dailyState(S,new Date(net.serverNowSync())).canClaim, rbReady=S&&S.money>=G.rebirthCost(S.rebirths);
-  $("nav").innerHTML=VIEWS.map(([k,n])=>`<button data-v="${k}" aria-current="${k===view}">${n}${(k==="daily"&&dailyReady)||(k==="rebirth"&&rbReady)||(k==="friends"&&friendReqs>0)||(k==="updates"&&S&&(S.seenVer||0)<GAME_VERSION)?'<span class="dot"></span>':""}</button>`).join("");
+  $("nav").innerHTML=VIEWS.filter(([k])=>k!=="crafter"||G.FEATURES.newTiers).map(([k,n])=>`<button data-v="${k}" aria-current="${k===view}">${n}${(k==="daily"&&dailyReady)||(k==="rebirth"&&rbReady)||(k==="friends"&&friendReqs>0)||(k==="updates"&&S&&(S.seenVer||0)<GAME_VERSION)?'<span class="dot"></span>':""}</button>`).join("");
 }
 $("nav").addEventListener("click",e=>{const b=e.target.closest("button[data-v]"); if(b) go(b.dataset.v);});
 function go(v){
@@ -120,7 +135,7 @@ function go(v){
   document.querySelectorAll(".view").forEach(s=>s.hidden=s.id!=="v-"+v);
   renderNav(); renderView(); window.scrollTo({top:0});
 }
-function renderView(){ ({spin:renderSpin,machines:renderMachines,inventory:renderInv,trade:renderTrade,friends:renderFriends,collection:renderColl,rebirth:renderRebirth,daily:renderDaily,leaderboards:renderLB,achievements:renderAch,profile:renderProfile,settings:renderSettings,rules:renderRules,updates:renderUpdates})[view](); }
+function renderView(){ ({spin:renderSpin,machines:renderMachines,inventory:renderInv,crafter:renderCrafter,trade:renderTrade,friends:renderFriends,collection:renderColl,rebirth:renderRebirth,daily:renderDaily,leaderboards:renderLB,achievements:renderAch,profile:renderProfile,settings:renderSettings,rules:renderRules,updates:renderUpdates})[view](); }
 
 /* ---------- top bar ---------- */
 let shownMoney=0, moneyRaf=0;
@@ -155,9 +170,9 @@ function renderSpin(){
   const dist=G.machineDist(S.machine,luck), pt=G.pityTier(dist), pc=S.pity[S.machine]||0;
   $("pityFill").style.width=(pc/PITY_SPINS*100)+"%";
   $("pityTxt").innerHTML=`${pc} / ${PITY_SPINS} spins without <span class="tname t${pt}">${TIERS[pt].n}</span> or better. At ${PITY_SPINS}, your next spin on this machine is guaranteed ${TIERS[pt].n} or better.`;
-  $("oddsBody").innerHTML=dist.map((p,t)=>`<tr class="t${t}"><td><span class="tname">${TIERS[t].n}</span></td><td>${oneIn(p)}</td><td>${(p*100<0.01?"<0.01":(p*100).toFixed(2))}%</td></tr>`).join("");
-  $("stopSel").innerHTML=TIERS.map((t,i)=>`<option value="${i}" ${S.auto.stop===i?"selected":""}>${t.n} or better</option>`).join("")+`<option value="99" ${S.auto.stop===99?"selected":""}>Never stop for items</option>`;
-  $("autoSell").innerHTML=TIERS.map((t,i)=>`<label class="t${i}"><input type="checkbox" data-t="${i}" ${S.auto.sell[i]?"checked":""}><span class="tname">${t.n}</span></label>`).join("");
+  $("oddsBody").innerHTML=dist.slice(0,G.maxRollTier()+1).map((p,t)=>`<tr class="t${t}"><td><span class="tname">${TIERS[t].n}</span></td><td>${oneIn(p)}</td><td>${(p*100<0.01?"<0.01":(p*100).toFixed(2))}%</td></tr>`).join("");
+  $("stopSel").innerHTML=TIERS.slice(0,G.maxRollTier()+1).map((t,i)=>`<option value="${i}" ${S.auto.stop===i?"selected":""}>${t.n} or better</option>`).join("")+`<option value="99" ${S.auto.stop===99?"selected":""}>Never stop for items</option>`;
+  $("autoSell").innerHTML=TIERS.slice(0,G.maxRollTier()+1).map((t,i)=>`<label class="t${i}"><input type="checkbox" data-t="${i}" ${S.auto.sell[i]?"checked":""}><span class="tname">${t.n}</span></label>`).join("");
   renderRecent();
 }
 function updateSpinBtn(){
@@ -246,19 +261,20 @@ $("autoSell").addEventListener("change",e=>{ const c=e.target.closest("input[dat
 /* ---------- reveal (Divine and up) ---------- */
 function showReveal(it,dist,r){
   revealOpen=true;
-  const odds=oneIn(dist[it.t]*it.w), M=MACHINES[S.machine];
+  const odds=r.oddsText||oneIn(dist[it.t]*it.w), where=r.where||MACHINES[S.machine].name;
   const html=`<div class="card"><div class="tn tname t${it.t}">${TIERS[it.t].n.toUpperCase()}</div>${art(it)}<h2>${esc(it.name)}</h2>
     <p class="muted" style="margin:0 0 6px">${esc(it.desc)}</p>
-    <p style="margin:0"><b>${odds}</b> on ${esc(M.name)} · sells for <b>${fmt(it.price)}</b>${r.autoSold?" (auto-sold)":""}</p>
+    <p style="margin:0"><b>${odds}</b> ${r.where?"in":"on"} ${esc(where)} · sells for <b>${fmt(it.price)}</b>${r.autoSold?" (auto-sold)":""}</p>
     <button class="btn acc" id="revOk" style="margin-top:18px;min-width:180px">Continue</button></div>`;
   const box=$("revealBox"), ov=$("reveal");
   const open=()=>{ box.className="reveal t"+it.t; box.innerHTML=html; ov.hidden=false; $("revOk").focus();
     confetti(it.t>=8?320:200,[TIERS[it.t].c,"#fff","#ff5f6d","#5bff9c","#4fc3ff"]); shake(); sfx("win",it.t); };
   if(it.t>=8){
     musicPaused=true; const bo=$("blackout"), msg=$("boMsg");
-    msg.textContent = it.t===9 ? "SOMETHING IS WATCHING YOU." : "YOU WEREN'T SUPPOSED TO GET THIS.";
-    bo.hidden=false; msg.classList.remove("on"); sfx("mystery"); shake();
-    setTimeout(()=>msg.classList.add("on"), S.settings.reduce?10:900);
+    msg.textContent = it.t===11 ? "A HOLY LIGHT SHINES ON YOU..." : it.t===10 ? "EDE!!!! EDE!!!! EDE!!!!" : it.t===9 ? "SOMETHING IS WATCHING YOU." : "YOU WEREN'T SUPPOSED TO GET THIS.";
+    bo.className="blackout"+(it.t===11?" holy":it.t===10?" ede":"");
+    bo.hidden=false; msg.classList.remove("show"); sfx("mystery"); shake();
+    setTimeout(()=>msg.classList.add("show"), S.settings.reduce?10:900);
     setTimeout(()=>{ bo.hidden=true; open(); }, S.settings.reduce?1500:5200);
   } else open();
 }
@@ -272,7 +288,7 @@ function renderMachines(){
   $("mgrid").innerHTML=MACHINES.map(M=>{
     const un=S.unlocked.includes(M.i), dist=G.machineDist(M.i,M.luck*G.luckBonus(S,now)), needRb=S.rebirths<M.rebirth;
     const best=[4,5,6,7].map(t=>`<div class="mrow t${t}"><span class="tname">${TIERS[t].n}</span><b>${oneIn(dist[t])}</b></div>`).join("");
-    const all=dist.map((p,t)=>`<div class="mrow t${t}"><span class="tname">${TIERS[t].n}</span><b>${oneIn(p)}</b></div>`).join("");
+    const all=dist.slice(0,G.maxRollTier()+1).map((p,t)=>`<div class="mrow t${t}"><span class="tname">${TIERS[t].n}</span><b>${oneIn(p)}</b></div>`).join("");
     let btns;
     if(un) btns=`<button class="btn sm acc" data-go="${M.i}">Spin</button><button class="btn sm" data-auto="${M.i}">Auto Spin</button>`;
     else if(needRb) btns=`<button class="btn sm" disabled>Needs ${M.rebirth} rebirth${M.rebirth>1?"s":""}</button>`;
@@ -361,6 +377,7 @@ function renderColl(){
   $("cms").innerHTML=COLL_MILESTONES.map(([p,txt],i)=>`<span class="${S.collRewards.includes(i)?"got":""}">${Math.round(p*100)}%: ${txt}</span>`).join("");
   let html="";
   TIERS.forEach((t,ti)=>{
+    if(ti>G.maxRollTier()) return;
     const list=ITEMS.filter(i=>i.t===ti), got=list.filter(i=>S.found[i.id]).length;
     html+=`<h2 class="t${ti}" style="font-size:22px;margin-top:8px"><span class="tname">${t.n}</span> <span class="muted" style="font-size:16px">${got}/${list.length}</span></h2>
       <div class="cgrid">${list.map(it=>{const n=S.found[it.id]||0; return `<button class="citem t${it.t} ${n?"":"unk"}" data-info="${it.id}">${art(it,!n)}<div class="n">${n?esc(it.name):"???"}</div><div class="muted">${n?"x"+n+" obtained":(it.ex?"Exclusive":"Not found")}</div></button>`}).join("")}</div>`;
@@ -559,10 +576,11 @@ function startOnline(){
 function annText(a){
   if(a.kind==="msg") return `📢 ${esc(a.nick)}${isOwnerNick(a.nick)?OTAG:""}: ${esc(a.text||"")}`;
   const it=ITEMS[a.itemId], tn=TIERS[a.tier]?TIERS[a.tier].n:"Rare";
+  if(a.odds==="Crafted") return `⚒️ GLOBAL: ${esc(a.nick)}${isOwnerNick(a.nick)?OTAG:""} just crafted ${esc(it?it.name:"?")} (${tn})!<small>in the Crafter · worth ${fmt(+a.value||0)}</small>`;
   return `🌍 GLOBAL: ${esc(a.nick)}${isOwnerNick(a.nick)?OTAG:""} just rolled ${esc(it?it.name:"?")} (${tn}), ${esc(a.odds)}!<small>on ${esc(a.machine)} · worth ${fmt(+a.value||0)}</small>`;
 }
 function onAnnouncements(list){
-  annList=list.filter(a=>a.kind==="msg"||(a.tier>=4&&a.tier<=9));
+  annList=list.filter(a=>a.kind==="msg"||(a.tier>=4&&a.tier<=11));
   if(annSeen===null){ annSeen=new Set(annList.map(a=>a.id)); }
   else for(const a of annList.slice().reverse()) if(!annSeen.has(a.id)){ annSeen.add(a.id); showAnn(a); }
   if(view==="leaderboards") renderFeed();
@@ -570,7 +588,7 @@ function onAnnouncements(list){
 function showAnn(a){
   if(!S||!annVisible(a)) return;
   if(a.kind==="msg"){ const d=document.createElement("div"); d.className="ann amsg"; d.innerHTML=annText(a); $("anns").prepend(d); while($("anns").children.length>3) $("anns").lastChild.remove(); setTimeout(()=>d.remove(),10000); if(S.settings.annSound) [784,988,1175].forEach((f,i)=>tone(f,.3,"triangle",.12,i*.1)); return; }
-  const t=Math.max(4,Math.min(9,a.tier|0)), d=document.createElement("div");
+  const t=Math.max(4,Math.min(11,a.tier|0)), d=document.createElement("div");
   d.className="ann t"+t; d.innerHTML=annText(a); $("anns").prepend(d);
   while($("anns").children.length>3) $("anns").lastChild.remove();
   setTimeout(()=>d.remove(), t>=8?11000:7000);
@@ -957,7 +975,7 @@ function claimGift(){
   if(got.length){ toast("<b>🎁 Gift from the owners!</b> "+esc(got.join(", "))); sfx("win",5); confetti(150,["#ffc53d","#ff3b4f","#fff"]); }
   G.checkCollection(S); save(); cloudSave(true); renderTop();
 }
-setInterval(()=>{ if(net&&S){ applyWorld(); } },1000);
+setInterval(()=>{ if(net&&S){ applyWorld(); const f=newLive()||amOwner(); if(G.FEATURES.newTiers!==f){ G.setFeatures({newTiers:f}); renderNav(); if(view==="crafter"&&!f) go("spin"); else renderView(); } } },1000);
 
 /* ---------- owner commands arriving for this player ---------- */
 function onCmds(list){
@@ -977,7 +995,7 @@ function onCmds(list){
 function annVisible(a){ if(a.kind==="msg") return true; const sh=S&&S.settings.annShow; return !sh || sh[a.tier-4]!==false; }
 function renderAnnShow(){
   const sh=S.settings.annShow||[true,true,true,true,true,true];
-  $("sAnnShow").innerHTML=[4,5,6,7,8,9].map(t=>`<label class="t${t}"><input type="checkbox" data-ann="${t}" ${sh[t-4]!==false?"checked":""}><span class="tname">${TIERS[t].n}</span></label>`).join("");
+  $("sAnnShow").innerHTML=[4,5,6,7,8,9,10,11].filter(t=>t<=G.maxRollTier()).map(t=>`<label class="t${t}"><input type="checkbox" data-ann="${t}" ${sh[t-4]!==false?"checked":""}><span class="tname">${TIERS[t].n}</span></label>`).join("");
 }
 $("sAnnShow").addEventListener("change",e=>{ const c=e.target.closest("[data-ann]"); if(!c) return; S.settings.annShow=S.settings.annShow||[true,true,true,true,true,true]; S.settings.annShow[+c.dataset.ann-4]=c.checked; save(); });
 
@@ -1093,6 +1111,64 @@ async function inspect(){
     ${inv.slice(0,60).map(x=>`<div class="oitem t${x.it.t}">${art(x.it)}<span><span class="tname">${esc(x.it.name)}</span> x${x.q}</span><span class="v">${fmt(x.it.price*x.q)}</span></div>`).join("")||'<span class="muted">Empty inventory.</span>'}`;
 }
 
+/* ================= CRAFTER ================= */
+let craftA=null, craftB=null, crafting=false;
+function renderCrafter(){
+  const el=$("crafterBody"); if(!el) return;
+  if(!S.crafter){
+    const pct=Math.min(100,S.money/G.CRAFTER_UNLOCK*100);
+    el.innerHTML=`<div class="panel craftlock"><div class="anvil">${anvilSVG()}</div>
+      <h2>The Crafter is locked</h2><p class="muted">Combine 2 items of the same rarity to get 1 item of the next rarity up. It's the only real way to get <span class="tname t10">EDE!!!!</span> and <span class="tname t11">Holy</span>.</p>
+      <p>Unlock it once for <b>${fmt(G.CRAFTER_UNLOCK)}</b> (you have ${fmt(S.money)})</p>
+      <div class="bar-track" style="max-width:420px;margin:0 auto 14px"><div class="bar-fill" style="width:${pct}%"></div></div>
+      <button class="btn acc" id="crUnlock" ${S.money<G.CRAFTER_UNLOCK?"disabled":""}>Unlock Crafter for ${fmt(G.CRAFTER_UNLOCK)}</button></div>`;
+    return;
+  }
+  // clean up slots if items are gone
+  const have=(id,n)=>S.inv[String(id)]&&!S.inv[String(id)].lock&&S.inv[String(id)].q>=n;
+  if(craftA!=null&&!have(craftA,craftA===craftB?2:1)) craftA=null;
+  if(craftB!=null&&!have(craftB,craftA===craftB?2:1)) craftB=null;
+  const A=craftA!=null?ITEMS[craftA]:null, B=craftB!=null?ITEMS[craftB]:null, tier=A?A.t:B?B.t:null;
+  const slot=(it,k)=>`<button class="cslot ${it?"t"+it.t:""}" data-cslot="${k}" aria-label="Slot ${k}">${it?art(it)+`<span class="tname">${esc(it.name)}</span>`:'<span class="muted">Pick an item</span>'}</button>`;
+  const next=tier!=null?TIERS[tier+1]:null;
+  const ready=A&&B&&S.money>=G.CRAFT_COST;
+  const rows=Object.entries(S.inv).map(([k,e])=>({it:ITEMS[+k],e})).filter(x=>x.it&&G.craftable(x.it)&&!x.e.lock).sort((a,b)=>b.it.t-a.it.t||b.it.price-a.it.price);
+  el.innerHTML=`<div class="craftgrid">
+    <div class="panel"><div class="cbench" id="cBench">${slot(A,"A")}<span class="cplus">+</span>${slot(B,"B")}<span class="cplus">=</span>
+      <div class="cslot cres ${next?"t"+(tier+1):""}" id="cRes">${next?`<span style="font-size:42px">?</span><span class="tname">1 random ${next.n}</span>`:'<span class="muted">?</span>'}</div></div>
+      <p style="text-align:center;margin:14px 0 6px">${next?`2 × <span class="tname t${tier}">${TIERS[tier].n}</span> + ${fmt(G.CRAFT_COST)} → 1 × <span class="tname t${tier+1}">${next.n}</span>`:"Pick 2 items of the same rarity."}</p>
+      <p class="muted" style="text-align:center;font-size:13px;margin:0 0 12px">Small chance of a special item you can only get here! Locked items can't be crafted.</p>
+      <button class="btn acc" id="crGo" style="width:100%;font-size:18px" ${ready&&!crafting?"":"disabled"}>⚒️ CRAFT for ${fmt(G.CRAFT_COST)}</button>
+      <p class="muted" style="text-align:center;font-size:13px;margin:10px 0 0">Crafts so far: ${(S.stats.crafts||0).toLocaleString("en-US")}</p></div>
+    <div class="panel"><h3 style="margin-bottom:8px">Your items</h3>
+      <div class="pick" style="max-height:440px">${rows.length?rows.map(({it,e})=>{
+        const used=(craftA===it.id?1:0)+(craftB===it.id?1:0), left=e.q-used, off=(tier!=null&&it.t!==tier)||left<=0||(A&&B);
+        return `<div class="oitem t${it.t}">${art(it)}<span><span class="tname">${esc(it.name)}</span> x${left}</span><span class="v">${TIERS[it.t].n}</span><button class="btn sm" data-cuse="${it.id}" ${off?"disabled":""}>Use</button></div>`}).join(""):'<p class="muted">No items you can craft. Go spin!</p>'}</div></div></div>`;
+}
+function anvilSVG(){ return `<svg viewBox="0 0 120 80" aria-hidden="true"><path d="M10 20H90C90 34 100 38 112 38V44H74L70 54H82V62H30V54H42L38 44H28C16 44 10 34 10 20Z" fill="#5a5370" stroke="#2a2438" stroke-width="3"/><path d="M14 22H88" stroke="#8d85a6" stroke-width="4"/><path d="M30 62H82V72H30Z" fill="#3a3450"/></svg>`; }
+$("crafterBody").addEventListener("click",async e=>{
+  const b=e.target.closest("button"); if(!b||crafting) return;
+  if(b.id==="crUnlock"){ const r=G.unlockCrafter(S); if(r.ok){ sfx("win",7); confetti(200,["#b14dff","#ffc53d","#fff"]); toast("<b>⚒️ Crafter unlocked!</b>"); save(); cloudSave(true); renderTop(); renderCrafter(); } return; }
+  if(b.dataset.cuse){ const id=+b.dataset.cuse; if(craftA==null) craftA=id; else if(craftB==null) craftB=id; sfx("click"); renderCrafter(); return; }
+  if(b.dataset.cslot){ if(b.dataset.cslot==="A") craftA=null; else craftB=null; renderCrafter(); return; }
+  if(b.id==="crGo"){
+    if(craftA==null||craftB==null) return;
+    crafting=true; b.disabled=true; $("cBench").classList.add("forging"); sfx("tick");
+    const iv=setInterval(()=>sfx("tick"),120);
+    await new Promise(r=>setTimeout(r,S.settings.reduce?100:1400));
+    clearInterval(iv); $("cBench").classList.remove("forging");
+    const r=G.craft(S,craftA,craftB,Date.now()); crafting=false;
+    if(!r.ok){ toast(r.reason==="money"?"You need "+fmt(G.CRAFT_COST)+" to craft.":"Those items can't be crafted together."); renderCrafter(); return; }
+    craftA=craftB=null;
+    const it=r.item;
+    if(it.t>=4) net.announce({nick:S.nick, itemId:it.id, tier:it.t, odds:"Crafted", machine:"the Crafter", value:it.price}).catch(()=>{});
+    G.checkAch(S).forEach(a=>toast(`<b>Achievement: ${esc(a.name)}</b><br>${rwText(a.rw)}`)); G.checkCollection(S);
+    save(); cloudSave(true); publishNow(); renderTop(); renderCrafter();
+    if(it.t>=6) showReveal(it,null,{oddsText:"Crafted",where:"the Crafter"});
+    else { sfx("win",it.t); confetti(120,[TIERS[it.t].c,"#fff"]); toast(`<b>⚒️ Crafted: ${esc(it.name)}</b> (${TIERS[it.t].n})`,it.t); }
+  }
+});
+
 /* ================= RULES ================= */
 // Raise RULES_VERSION when the rules change, so everyone has to agree again.
 const RULES_VERSION=1;
@@ -1179,8 +1255,11 @@ const REPORTS_AT=Date.UTC(2026,11,7,11,0,0);
 const reportsLive=()=>!!net && net.serverNowSync()>=REPORTS_AT;
 const GAME_VERSION_MAX=9;
 let GAME_VERSION=8;
-function liveVersion(){ return reportsLive()?9:8; }
+const NEW_AT=Date.UTC(2026,11,8,11,0,0);   // 12:00 Stockholm time on Dec 8
+const newLive=()=>!!net && net.serverNowSync()>=NEW_AT;
+function liveVersion(){ return newLive()?10:reportsLive()?9:8; }
 const UPDATES=[
+  {v:10,date:"Dec 8, 2026",items:[["N","New rarity: EDE!!!! (better than Undiscovered)"],["N","New rarity: Holy (the best rarity in the game)"],["N","Crafter tab: unlock for $1B, then combine 2 items of the same rarity + $10M to get 1 item of the next rarity"],["N","12 new item shapes and 5 special items you can only get from the Crafter"],["B","The big black-screen text for Impossible and Undiscovered was squeezed into a thin column"]]},
   {v:9,date:"Dec 7, 2026",items:[["N","Report System: report players from their profile. Owners get a Report Tab with Kick, Ban and Dismiss"]]},
   {v:8,label:"Update 8.4",date:"Dec 7, 2026",items:[["N","Anti-Stop switch (Settings → Auto Spin): Auto Spin keeps going and shows a small rarity popup instead of big popups"]]},
   {v:8,label:"Update 8.3",date:"Dec 7, 2026",items:[["B","Ticking \"I agree to the rules\" squeezed the box into a tiny circle"]]},
@@ -1198,7 +1277,8 @@ const UPDATES=[
 // 18:00 Stockholm time on Dec 8 = 17:00 UTC
 const UPCOMINGS=[
   {v:9,name:"REPORT SYSTEM",desc:"Report players from their profile. Owners get a Report Tab.",at:REPORTS_AT,comp:1000,auto:true},
-  {v:10,name:"THE FINAL FIVE (Part 1)",desc:"Owner-hosted tournament: lobby, Color Panic, Red Light Green Light and Memory Madness.",at:Date.UTC(2026,11,8,17,0,0),comp:1000}
+  {v:10,name:"EDE!!!!, HOLY & CRAFTER",desc:"Two new rarities better than Undiscovered, the Crafter tab and new item shapes.",at:NEW_AT,comp:1000,auto:true},
+  {v:11,name:"THE FINAL FIVE (Part 1)",desc:"Owner-hosted tournament: lobby, Color Panic, Red Light Green Light and Memory Madness.",at:Date.UTC(2026,11,8,17,0,0),comp:1000}
 ];
 let UPCOMING=null;
 function pickUpcoming(){ GAME_VERSION=liveVersion(); UPCOMING=UPCOMINGS.find(u=>u.v>GAME_VERSION)||null; }
@@ -1244,7 +1324,7 @@ setInterval(()=>{ if(!net||!S) return; checkDelay();
     document.querySelector("#loading .ring").hidden=true; return;
   }
   try{
-    net=await import(MOCK?"./net-mock.js?v=14":"./net-firebase.js?v=9");
+    net=await import(MOCK?"./net-mock.js?v=17":"./net-firebase.js?v=9");
     $("loadMsg").textContent="Signing in…";
     ME=await net.init();
     await net.serverNow().catch(()=>{});
