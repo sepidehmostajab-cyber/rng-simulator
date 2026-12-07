@@ -1149,6 +1149,7 @@ let GAME_VERSION=8;
 function liveVersion(){ return reportsLive()?9:8; }
 const UPDATES=[
   {v:9,date:"Dec 7, 2026",items:[["N","Report System: report players from their profile. Owners get a Report Tab with Kick, Ban and Dismiss"]]},
+  {v:8,label:"Update 8.1",date:"Dec 7, 2026",items:[["N","The Report System has been changed from 6 PM to 12 PM. You're welcome! :D"]]},
   {v:8,date:"Dec 6, 2026",items:[["N","Owner Admin Panel with powers, OWNER tags and worldwide events"],["N","Choose which global announcements you see (Settings → Online)"],["N","This Updates tab!"]]},
   {v:7,date:"Dec 6, 2026",items:[["N","Auto Spin speed slider, and a rarity popup at 70% speed or faster"]]},
   {v:6,date:"Dec 6, 2026",items:[["N","The Classic machine is free forever (Common to Epic only)"]]},
@@ -1190,7 +1191,7 @@ function renderUpNext(){
 let lastLive=null;
 function renderUpdates(){
   renderUpNext();
-  $("upLog").innerHTML=UPDATES.filter(u=>u.v<=GAME_VERSION).map(u=>`<div class="uv"><h3>Update ${u.v}${u.v===GAME_VERSION?' <span class="tagN">NEWEST</span>':""}<small>${esc(u.date)}</small></h3><ul>${u.items.map(([t,x])=>`<li><span class="${t==="B"?"tagB":"tagN"}">${t==="B"?"BUG FIXED":"NEW"}</span>${esc(x)}</li>`).join("")}</ul></div>`).join("");
+  $("upLog").innerHTML=UPDATES.filter(u=>u.v<=GAME_VERSION).map((u,i)=>`<div class="uv"><h3>${esc(u.label||"Update "+u.v)}${i===0?' <span class="tagN">NEWEST</span>':""}<small>${esc(u.date)}</small></h3><ul>${u.items.map(([t,x])=>`<li><span class="${t==="B"?"tagB":"tagN"}">${t==="B"?"BUG FIXED":"NEW"}</span>${esc(x)}</li>`).join("")}</ul></div>`).join("");
   if(S && (S.seenVer||0)<GAME_VERSION){ S.seenVer=GAME_VERSION; save(); renderNav(); }
 }
 setInterval(()=>{ if(!net||!S) return; checkDelay();
@@ -1207,7 +1208,7 @@ setInterval(()=>{ if(!net||!S) return; checkDelay();
     document.querySelector("#loading .ring").hidden=true; return;
   }
   try{
-    net=await import(MOCK?"./net-mock.js?v=10":"./net-firebase.js?v=9");
+    net=await import(MOCK?"./net-mock.js?v=11":"./net-firebase.js?v=9");
     $("loadMsg").textContent="Signing in…";
     ME=await net.init();
     await net.serverNow().catch(()=>{});
