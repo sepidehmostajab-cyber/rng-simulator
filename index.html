@@ -458,7 +458,7 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
 .rules span{color:var(--soft);font-size:14px}
 .agree{display:flex;gap:10px;align-items:center;margin:16px 0 12px;padding:12px 14px;border-radius:14px;border:2px solid var(--line);cursor:pointer;font-weight:800}
 .agree input{width:22px;height:22px;accent-color:var(--good);flex:none}
-.agree.on{border-color:var(--good);background:#0b2416}
+.agree.agreed{border-color:var(--good);background:#0b2416}
 </style>
 <section id="v-rules" class="view" hidden>
   <h1 style="font-size:clamp(28px,4vw,40px);margin-bottom:6px">Rules</h1>
@@ -647,8 +647,8 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
 window.addEventListener("error",function(e){var m=document.getElementById("loadMsg"),l=document.getElementById("loading");if(m&&l&&!l.hidden){m.textContent="Error: "+(e.message||"a file didn't load")+". Try Ctrl+F5.";}});
 setTimeout(function(){var m=document.getElementById("loadMsg"),l=document.getElementById("loading");if(m&&l&&!l.hidden&&m.textContent==="Connecting…"){m.innerHTML="Still connecting… If this doesn't go away, press <b>Ctrl+F5</b>.";}},12000);
 </script>
-<script src="firebase-config.js?v=12"></script>
-<script src="logic.js?v=12"></script>
-<script type="module" src="app.js?v=12"></script>
+<script src="firebase-config.js?v=13"></script>
+<script src="logic.js?v=13"></script>
+<script type="module" src="app.js?v=13"></script>
 </body>
 </html>

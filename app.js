@@ -1100,10 +1100,10 @@ const rulesHTML=()=>RULES.map(([t,d])=>`<li><div><b>${esc(t)}</b><span>${esc(d)}
 function renderRules(){ $("rulesList").innerHTML=rulesHTML(); }
 function checkRules(){
   if(!S || (S.rulesOk||0)>=RULES_VERSION) return;
-  $("rulesList2").innerHTML=rulesHTML(); $("agreeChk").checked=false; $("agreeBox").classList.remove("on"); $("rulesPlay").disabled=true;
+  $("rulesList2").innerHTML=rulesHTML(); $("agreeChk").checked=false; $("agreeBox").classList.remove("agreed"); $("rulesPlay").disabled=true;
   $("rulesOvl").hidden=false;
 }
-$("agreeChk").addEventListener("change",e=>{ $("rulesPlay").disabled=!e.target.checked; $("agreeBox").classList.toggle("on",e.target.checked); });
+$("agreeChk").addEventListener("change",e=>{ $("rulesPlay").disabled=!e.target.checked; $("agreeBox").classList.toggle("agreed",e.target.checked); });
 $("rulesPlay").addEventListener("click",()=>{ if(!$("agreeChk").checked) return; S.rulesOk=RULES_VERSION; save(); cloudSave(true); $("rulesOvl").hidden=true; sfx("win",3); toast("<b>Thanks!</b> Have fun and good luck! 🍀"); });
 
 /* ================= REPORT SYSTEM ================= */
@@ -1172,6 +1172,7 @@ let GAME_VERSION=8;
 function liveVersion(){ return reportsLive()?9:8; }
 const UPDATES=[
   {v:9,date:"Dec 7, 2026",items:[["N","Report System: report players from their profile. Owners get a Report Tab with Kick, Ban and Dismiss"]]},
+  {v:8,label:"Update 8.3",date:"Dec 7, 2026",items:[["B","Ticking \"I agree to the rules\" squeezed the box into a tiny circle"]]},
   {v:8,label:"Update 8.2",date:"Dec 7, 2026",items:[["N","Game rules! Everyone has to read and agree to them once. You can read them anytime in the new Rules tab"]]},
   {v:8,label:"Update 8.1",date:"Dec 7, 2026",items:[["N","The Report System has been changed from 6 PM to 12 PM. You're welcome! :D"]]},
   {v:8,date:"Dec 6, 2026",items:[["N","Owner Admin Panel with powers, OWNER tags and worldwide events"],["N","Choose which global announcements you see (Settings → Online)"],["N","This Updates tab!"]]},
@@ -1232,7 +1233,7 @@ setInterval(()=>{ if(!net||!S) return; checkDelay();
     document.querySelector("#loading .ring").hidden=true; return;
   }
   try{
-    net=await import(MOCK?"./net-mock.js?v=12":"./net-firebase.js?v=9");
+    net=await import(MOCK?"./net-mock.js?v=13":"./net-firebase.js?v=9");
     $("loadMsg").textContent="Signing in…";
     ME=await net.init();
     await net.serverNow().catch(()=>{});
