@@ -58,7 +58,7 @@ textarea{width:100%;font:13px/1.4 ui-monospace,monospace;min-height:90px}
 .money{font-family:"Chakra Petch",sans-serif;font-size:22px;color:#5bff9c;text-shadow:0 0 14px #2bd96b88;white-space:nowrap}
 nav{display:flex;flex-wrap:wrap;gap:4px 2px;padding:0 0 10px}
 @media(max-width:700px){nav{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;-webkit-mask-image:linear-gradient(90deg,#000 85%,transparent)}}
-nav button{flex:none;border:1px solid transparent;background:none;border-radius:10px;padding:8px 7px;font-size:14.5px;font-weight:800;color:var(--soft);min-height:40px}
+nav button{flex:none;border:1px solid transparent;background:none;border-radius:10px;padding:8px 6px;font-size:14px;font-weight:800;color:var(--soft);min-height:40px}
 nav button[aria-current=true]{color:#fff;background:var(--panel2);border-color:var(--line);box-shadow:inset 0 -2px 0 var(--acc)}
 nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--acc2);margin-left:6px;vertical-align:middle;box-shadow:0 0 8px var(--acc2)}
 </style>
@@ -448,6 +448,24 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
   <div class="ulog" id="upLog"></div>
 </section>
 
+
+<!-- RULES -->
+<style>
+.rules{display:grid;gap:10px;margin:0;padding:0;list-style:none;counter-reset:r}
+.rules li{counter-increment:r;display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:14px;background:#0d0719;border:1px solid var(--line)}
+.rules li::before{content:counter(r);flex:none;width:30px;height:30px;border-radius:9px;display:grid;place-items:center;font:700 16px "Chakra Petch",sans-serif;background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff}
+.rules b{display:block}
+.rules span{color:var(--soft);font-size:14px}
+.agree{display:flex;gap:10px;align-items:center;margin:16px 0 12px;padding:12px 14px;border-radius:14px;border:2px solid var(--line);cursor:pointer;font-weight:800}
+.agree input{width:22px;height:22px;accent-color:var(--good);flex:none}
+.agree.on{border-color:var(--good);background:#0b2416}
+</style>
+<section id="v-rules" class="view" hidden>
+  <h1 style="font-size:clamp(28px,4vw,40px);margin-bottom:6px">Rules</h1>
+  <p class="muted" style="margin:0 0 14px">Breaking the rules can get you kicked or banned by the owners.</p>
+  <ul class="rules" id="rulesList"></ul>
+</section>
+
 <!-- SETTINGS -->
 <style>
 .sets{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px}
@@ -543,6 +561,13 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
   <p class="muted" style="font-size:13px;text-align:center;margin:12px 0 0">Your progress saves automatically to your online account.</p>
   <div id="wRestore"></div>
 </div></div>
+<div class="ovl" id="rulesOvl" hidden><div class="modal" style="width:min(100%,600px)">
+  <h1 style="font-size:clamp(26px,5vw,36px);text-align:center;background:linear-gradient(90deg,var(--acc),var(--acc2));-webkit-background-clip:text;background-clip:text;color:transparent">📜 GAME RULES</h1>
+  <p class="muted" style="text-align:center;margin:6px 0 14px">Please read the rules before you play.</p>
+  <ul class="rules" id="rulesList2"></ul>
+  <label class="agree" id="agreeBox"><input type="checkbox" id="agreeChk"> I agree to the rules</label>
+  <button class="btn green" id="rulesPlay" style="width:100%;font-size:18px" disabled>Play</button>
+</div></div>
 <div class="ovl" id="modal" hidden><div class="modal" id="modalBox"></div></div>
 <div class="ovl" id="reveal" hidden><div class="reveal" id="revealBox"></div></div>
 <div class="blackout" id="blackout" hidden><div><div class="msg" id="boMsg">YOU WEREN'T SUPPOSED TO GET THIS.</div></div></div>
@@ -622,8 +647,8 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
 window.addEventListener("error",function(e){var m=document.getElementById("loadMsg"),l=document.getElementById("loading");if(m&&l&&!l.hidden){m.textContent="Error: "+(e.message||"a file didn't load")+". Try Ctrl+F5.";}});
 setTimeout(function(){var m=document.getElementById("loadMsg"),l=document.getElementById("loading");if(m&&l&&!l.hidden&&m.textContent==="Connecting…"){m.innerHTML="Still connecting… If this doesn't go away, press <b>Ctrl+F5</b>.";}},12000);
 </script>
-<script src="firebase-config.js?v=11"></script>
-<script src="logic.js?v=11"></script>
-<script type="module" src="app.js?v=11"></script>
+<script src="firebase-config.js?v=12"></script>
+<script src="logic.js?v=12"></script>
+<script type="module" src="app.js?v=12"></script>
 </body>
 </html>

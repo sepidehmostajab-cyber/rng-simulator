@@ -108,7 +108,7 @@ function confStep(){
 function shake(){ if(!S.settings.shake||S.settings.reduce) return; document.body.classList.remove("shake"); void document.body.offsetWidth; document.body.classList.add("shake"); setTimeout(()=>document.body.classList.remove("shake"),1600); }
 
 /* ---------- navigation ---------- */
-const VIEWS=[["spin","Spin"],["machines","Machines"],["inventory","Inventory"],["trade","Trade"],["friends","Friends"],["collection","Collection"],["rebirth","Rebirth"],["daily","Daily Rewards"],["leaderboards","Leaderboards"],["achievements","Achievements"],["profile","Profile"],["settings","Settings"],["updates","Updates"]];
+const VIEWS=[["spin","Spin"],["machines","Machines"],["inventory","Inventory"],["trade","Trade"],["friends","Friends"],["collection","Collection"],["rebirth","Rebirth"],["daily","Daily Rewards"],["leaderboards","Leaderboards"],["achievements","Achievements"],["profile","Profile"],["settings","Settings"],["rules","Rules"],["updates","Updates"]];
 let view="spin";
 function renderNav(){
   const dailyReady=S&&G.dailyState(S,new Date(net.serverNowSync())).canClaim, rbReady=S&&S.money>=G.rebirthCost(S.rebirths);
@@ -120,7 +120,7 @@ function go(v){
   document.querySelectorAll(".view").forEach(s=>s.hidden=s.id!=="v-"+v);
   renderNav(); renderView(); window.scrollTo({top:0});
 }
-function renderView(){ ({spin:renderSpin,machines:renderMachines,inventory:renderInv,trade:renderTrade,friends:renderFriends,collection:renderColl,rebirth:renderRebirth,daily:renderDaily,leaderboards:renderLB,achievements:renderAch,profile:renderProfile,settings:renderSettings,updates:renderUpdates})[view](); }
+function renderView(){ ({spin:renderSpin,machines:renderMachines,inventory:renderInv,trade:renderTrade,friends:renderFriends,collection:renderColl,rebirth:renderRebirth,daily:renderDaily,leaderboards:renderLB,achievements:renderAch,profile:renderProfile,settings:renderSettings,rules:renderRules,updates:renderUpdates})[view](); }
 
 /* ---------- top bar ---------- */
 let shownMoney=0, moneyRaf=0;
@@ -179,7 +179,7 @@ function slotShow(it,meta){
 }
 const POOL=ITEMS.filter(i=>!i.ex&&i.t<=5);
 function doSpin(opts){
-  if(spinning||revealOpen||BLOCKED) return;
+  if(spinning||revealOpen||BLOCKED||!$("rulesOvl").hidden) return;
   opts=opts||{};
   const now=Date.now();
   const r = opts.emergency ? G.emergencySpin(S,now) : G.spin(S,now,{autoSell:autoOn});
@@ -502,7 +502,7 @@ $("wNick").addEventListener("input",()=>{ const v=$("wNick").value.trim(); const
 });
 
 function boot(){
-  applySettings(); startOnline();
+  applySettings(); startOnline(); checkRules();
   const h=location.hash.slice(1); view=VIEWS.some(v=>v[0]===h)?h:"spin";
   renderTop(); go(view);
 }
@@ -1083,6 +1083,29 @@ async function inspect(){
     ${inv.slice(0,60).map(x=>`<div class="oitem t${x.it.t}">${art(x.it)}<span><span class="tname">${esc(x.it.name)}</span> x${x.q}</span><span class="v">${fmt(x.it.price*x.q)}</span></div>`).join("")||'<span class="muted">Empty inventory.</span>'}`;
 }
 
+/* ================= RULES ================= */
+// Raise RULES_VERSION when the rules change, so everyone has to agree again.
+const RULES_VERSION=1;
+const RULES=[
+  ["No hacking or cheating","Don't change the game's code, use scripts or auto-clickers, or use bugs to get money or items. Tell an owner if you find a bug."],
+  ["Play respectfully","Be kind to everyone in trades, friend requests and messages. No bullying."],
+  ["No bad nicknames","No rude, mean or inappropriate names, and don't pretend to be an owner."],
+  ["No scamming","Don't trick people in trades. Only trade what you promised."],
+  ["Don't spam reports","Only report players who really broke a rule. Fake reports can get you banned."],
+  ["Don't spam invites","Don't keep sending trade invites or friend requests to someone who said no."],
+  ["Keep personal info private","Never share your real name, address, school, passwords or phone number with anyone."],
+  ["Listen to the owners","The owners (AbtinOwner, AbtinOwner_2 and AbtinOwner_3) decide about kicks and bans."]
+];
+const rulesHTML=()=>RULES.map(([t,d])=>`<li><div><b>${esc(t)}</b><span>${esc(d)}</span></div></li>`).join("");
+function renderRules(){ $("rulesList").innerHTML=rulesHTML(); }
+function checkRules(){
+  if(!S || (S.rulesOk||0)>=RULES_VERSION) return;
+  $("rulesList2").innerHTML=rulesHTML(); $("agreeChk").checked=false; $("agreeBox").classList.remove("on"); $("rulesPlay").disabled=true;
+  $("rulesOvl").hidden=false;
+}
+$("agreeChk").addEventListener("change",e=>{ $("rulesPlay").disabled=!e.target.checked; $("agreeBox").classList.toggle("on",e.target.checked); });
+$("rulesPlay").addEventListener("click",()=>{ if(!$("agreeChk").checked) return; S.rulesOk=RULES_VERSION; save(); cloudSave(true); $("rulesOvl").hidden=true; sfx("win",3); toast("<b>Thanks!</b> Have fun and good luck! 🍀"); });
+
 /* ================= REPORT SYSTEM ================= */
 const REASONS=["Cheating or hacking","Bad nickname","Rude in trades","Scamming","Other"];
 let reportFor=null;
@@ -1149,6 +1172,7 @@ let GAME_VERSION=8;
 function liveVersion(){ return reportsLive()?9:8; }
 const UPDATES=[
   {v:9,date:"Dec 7, 2026",items:[["N","Report System: report players from their profile. Owners get a Report Tab with Kick, Ban and Dismiss"]]},
+  {v:8,label:"Update 8.2",date:"Dec 7, 2026",items:[["N","Game rules! Everyone has to read and agree to them once. You can read them anytime in the new Rules tab"]]},
   {v:8,label:"Update 8.1",date:"Dec 7, 2026",items:[["N","The Report System has been changed from 6 PM to 12 PM. You're welcome! :D"]]},
   {v:8,date:"Dec 6, 2026",items:[["N","Owner Admin Panel with powers, OWNER tags and worldwide events"],["N","Choose which global announcements you see (Settings → Online)"],["N","This Updates tab!"]]},
   {v:7,date:"Dec 6, 2026",items:[["N","Auto Spin speed slider, and a rarity popup at 70% speed or faster"]]},
@@ -1208,7 +1232,7 @@ setInterval(()=>{ if(!net||!S) return; checkDelay();
     document.querySelector("#loading .ring").hidden=true; return;
   }
   try{
-    net=await import(MOCK?"./net-mock.js?v=11":"./net-firebase.js?v=9");
+    net=await import(MOCK?"./net-mock.js?v=12":"./net-firebase.js?v=9");
     $("loadMsg").textContent="Signing in…";
     ME=await net.init();
     await net.serverNow().catch(()=>{});
