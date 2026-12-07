@@ -496,6 +496,7 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
     </div>
     <div class="panel"><h3>Auto Spin</h3>
       <div class="set"><label for="sSpeed">Auto Spin speed <b id="sSpeedVal">50%</b></label><input type="range" id="sSpeed" min="0" max="100" step="5"></div>
+      <div class="set"><label for="sAnti"><b>Anti-Stop</b><span class="muted" style="display:block;font-size:13px">Auto Spin never stops and no big popups for Legendary or better</span></label><input type="checkbox" class="switch" id="sAnti"></div>
       <div id="sPopRow" hidden>
         <div class="set" style="border-bottom:0"><label for="sPop"><b style="color:var(--acc2)">Unlocked!</b> Say what rarity you got</label><input type="checkbox" class="switch" id="sPop"></div>
         <p class="muted" style="font-size:13px;margin:0">At high speed, a popup shows the rarity you got for 1.5 seconds so you don't miss it. For example, if you get a Rare at max speed, it says "You got RARE!". Works for Rare up to Undiscovered.</p>
@@ -647,8 +648,8 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
 window.addEventListener("error",function(e){var m=document.getElementById("loadMsg"),l=document.getElementById("loading");if(m&&l&&!l.hidden){m.textContent="Error: "+(e.message||"a file didn't load")+". Try Ctrl+F5.";}});
 setTimeout(function(){var m=document.getElementById("loadMsg"),l=document.getElementById("loading");if(m&&l&&!l.hidden&&m.textContent==="Connecting…"){m.innerHTML="Still connecting… If this doesn't go away, press <b>Ctrl+F5</b>.";}},12000);
 </script>
-<script src="firebase-config.js?v=13"></script>
-<script src="logic.js?v=13"></script>
-<script type="module" src="app.js?v=13"></script>
+<script src="firebase-config.js?v=14"></script>
+<script src="logic.js?v=14"></script>
+<script type="module" src="app.js?v=14"></script>
 </body>
 </html>

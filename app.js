@@ -198,7 +198,7 @@ function doSpin(opts){
     slotShow(it, `${TIERS[it.t].n} · ${oneIn(dist[it.t]*it.w)} · ${fmt(it.price)}${r.autoSold?" · auto-sold":""}${r.full?" (inventory full)":""}${r.guaranteed?" · PITY!":""}`);
     recent.unshift({...it,sold:r.autoSold}); recent=recent.slice(0,15); renderRecent();
     sfx("win",it.t);
-    if(autoOn && it.t>=2 && S.settings.rarityPop && (S.settings.autoSpeed??50)>=70) rarityPop(it.t);
+    if(autoOn && it.t>=2 && (S.settings.antiStop || (S.settings.rarityPop && (S.settings.autoSpeed??50)>=70))) rarityPop(it.t);
     afterSpin(r,dist);
   }, dur);
 }
@@ -209,11 +209,13 @@ function afterSpin(r,dist){
   const ach=G.checkAch(S); ach.forEach(a=>toast(`<b>Achievement: ${esc(a.name)}</b><br>${rwText(a.rw)}`));
   const cr=G.checkCollection(S); cr.forEach(i=>toast(`<b>Collection ${Math.round(COLL_MILESTONES[i][0]*100)}%!</b> Reward: ${COLL_MILESTONES[i][1]}`));
   save(); renderTop(); renderNav();
-  const stopHere = autoOn && it.t>=S.auto.stop;
+  const nonStop = autoOn && S.settings.antiStop;   // Anti-Stop: keep spinning, no big popups
+  const stopHere = autoOn && !nonStop && it.t>=S.auto.stop;
   if(stopHere) stopAuto("Auto Spin stopped: you got "+TIERS[it.t].n+"!");
-  if(it.t>=6) showReveal(it,dist,r);
+  if(it.t>=6 && !nonStop) showReveal(it,dist,r);
   else{
-    if(it.t>=4){ toast(`<b>${TIERS[it.t].n}!</b> ${esc(it.name)} · ${oneIn(dist[it.t]*it.w)}`,it.t); confetti(it.t===4?80:140,[TIERS[it.t].c,"#fff","#ffe9a8"]); if(it.t===5) shake(); }
+    if(nonStop && it.t>=4){ toast(`<b>${TIERS[it.t].n}!</b> ${esc(it.name)} · ${oneIn(dist[it.t]*it.w)}`,it.t); }
+    else if(it.t>=4){ toast(`<b>${TIERS[it.t].n}!</b> ${esc(it.name)} · ${oneIn(dist[it.t]*it.w)}`,it.t); confetti(it.t===4?80:140,[TIERS[it.t].c,"#fff","#ffe9a8"]); if(it.t===5) shake(); }
     if(view==="spin") renderSpin();
     continueAuto();
   }
@@ -433,7 +435,15 @@ function applySettings(){
   document.documentElement.dataset.acc=S.settings.theme;
   document.body.classList.toggle("reduce",S.settings.reduce);
 }
-function renderSpeed(){ const v=S.settings.autoSpeed??50; $("sSpeed").value=v; $("sSpeedVal").textContent=v+"%"; $("sPopRow").hidden=v<70; $("sPop").checked=!!S.settings.rarityPop; }
+function renderSpeed(){ const v=S.settings.autoSpeed??50; $("sSpeed").value=v; $("sSpeedVal").textContent=v+"%"; $("sPopRow").hidden=v<70; $("sPop").checked=!!S.settings.rarityPop; $("sAnti").checked=!!S.settings.antiStop; }
+$("sAnti").addEventListener("change",e=>{
+  if(!e.target.checked){ S.settings.antiStop=false; save(); toast("Anti-Stop is off. Auto Spin will stop and show big popups again."); return; }
+  e.target.checked=false;
+  openModal(`<h2 style="color:#ffc53d">⚠️ WARNING</h2><p>If you turn this on, you <b>won't see Legendary or better easily</b>.</p>
+    <p class="muted">Auto Spin will never stop and the big popups won't show. You'll only see a small "You got LEGENDARY!" message and a notification.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn green" id="antiOn" style="flex:1">TURN ON</button><button class="btn red" data-close style="flex:1">KEEP OFF</button></div>`);
+});
+document.addEventListener("click",e=>{ if(e.target.id!=="antiOn") return; S.settings.antiStop=true; save(); $("sAnti").checked=true; closeModal(); toast("<b>Anti-Stop is ON.</b> Auto Spin won't stop for rare items."); });
 $("sSpeed").addEventListener("input",e=>{ const was=(S.settings.autoSpeed??50)>=70; S.settings.autoSpeed=+e.target.value; save(); renderSpeed(); if(!was && S.settings.autoSpeed>=70) toast("<b>Unlocked:</b> rarity popup setting!"); });
 $("sPop").addEventListener("change",e=>{ S.settings.rarityPop=e.target.checked; save(); });
 function renderSettings(){
@@ -1172,6 +1182,7 @@ let GAME_VERSION=8;
 function liveVersion(){ return reportsLive()?9:8; }
 const UPDATES=[
   {v:9,date:"Dec 7, 2026",items:[["N","Report System: report players from their profile. Owners get a Report Tab with Kick, Ban and Dismiss"]]},
+  {v:8,label:"Update 8.4",date:"Dec 7, 2026",items:[["N","Anti-Stop switch (Settings → Auto Spin): Auto Spin keeps going and shows a small rarity popup instead of big popups"]]},
   {v:8,label:"Update 8.3",date:"Dec 7, 2026",items:[["B","Ticking \"I agree to the rules\" squeezed the box into a tiny circle"]]},
   {v:8,label:"Update 8.2",date:"Dec 7, 2026",items:[["N","Game rules! Everyone has to read and agree to them once. You can read them anytime in the new Rules tab"]]},
   {v:8,label:"Update 8.1",date:"Dec 7, 2026",items:[["N","The Report System has been changed from 6 PM to 12 PM. You're welcome! :D"]]},
@@ -1233,7 +1244,7 @@ setInterval(()=>{ if(!net||!S) return; checkDelay();
     document.querySelector("#loading .ring").hidden=true; return;
   }
   try{
-    net=await import(MOCK?"./net-mock.js?v=13":"./net-firebase.js?v=9");
+    net=await import(MOCK?"./net-mock.js?v=14":"./net-firebase.js?v=9");
     $("loadMsg").textContent="Signing in…";
     ME=await net.init();
     await net.serverNow().catch(()=>{});
