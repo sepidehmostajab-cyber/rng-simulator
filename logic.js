@@ -21,7 +21,7 @@ const TIERS = [
   {k:"abtinium",   n:"ABTINIUM",     p:1e-27, a:1.2, v:1e26,  c:"#00ffa3"}
 ];
 const PRICE_EDGE = 1.2;          // on average a spin pays back 1.2x its price (jackpot tiers not counted)
-const PITY_SPINS = 150;
+const PITY_SPINS = 1000;   // Update 11: pity is back
 const BASE_CAPACITY = 1000, CAP_PER_REBIRTH = 500;
 const REBIRTH_LUCK = 0.5;        // +50% luck per rebirth
 
@@ -202,10 +202,11 @@ function luckBonus(s,now){ return (1+rbLuck()*s.rebirths)*(1+collBonus(s))*boost
 function effLuck(s,m,now){ return MACHINES[m].luck*luckBonus(s,now); }
 function capacity(s){ return BASE_CAPACITY + CAP_PER_REBIRTH*s.rebirths; }
 function invCount(s){ let n=0; for(const k in s.inv) n+=s.inv[k].q; return n; }
-function pityTier(dist){ // lowest tier whose "this or better" chance is at most 1 in 30
+function pityTier(dist){ // lowest rarity whose "this or better" chance is 1 in 10,000 or rarer on this machine
   let tail=0; const tails=[];
   for(let t=dist.length-1;t>=0;t--){ tail+=dist[t]; tails[t]=tail; }
-  for(let t=1;t<dist.length;t++) if(tails[t]<=1/30) return t;
+  for(let t=1;t<dist.length;t++) if(dist[t]>0 && tails[t]<=1/10000) return t;
+  for(let t=dist.length-1;t>=0;t--) if(dist[t]>0) return t;
   return dist.length-1;
 }
 function addItem(s,id,now){
@@ -237,7 +238,14 @@ function spin(s, now, opts){
   const forced = fx(s).force;
   if(forced!=null && ITEMS[forced]){ it=ITEMS[forced]; t=it.t; s.adminFx.force=null; }
   else if(WORLD.secret && rand()<WORLD.secret){ t=7; it=pickItem(7); }
-  else { t = pickTier(dist, 0); it = pickItem(t); }
+  else {
+    // Pity (Update 11): after 1000 spins on a machine without this machine's pity rarity, the next spin is guaranteed to be that rarity or better
+    const usePity = FEATURES.u11 && !usedFree, pt = usePity ? pityTier(dist) : 0, pc = s.pity[m]||0;
+    const guaranteed = usePity && pc+1 >= PITY_SPINS;
+    t = pickTier(dist, guaranteed ? pt : 0); it = pickItem(t);
+    if(usePity) s.pity[m] = t>=pt ? 0 : pc+1;
+    var pityHit = guaranteed;
+  }
   s.stats.spins++;
   if(M.luck<=2 && dist[t]*it.w<=1e-4) s.ach_lucky=true;
   addItem(s,it.id,now);
@@ -245,7 +253,7 @@ function spin(s, now, opts){
   const k=String(it.id);
   if(invCount(s)>capacity(s) && !s.inv[k].lock){ full=true; }
   if((opts.autoSell && s.auto.sell[t] && !s.inv[k].lock && !s.inv[k].fav) || full){ sell(s,it.id,1); autoSold=true; }
-  return {ok:true, item:it, tier:t, cost, usedFree, autoSold, full};
+  return {ok:true, item:it, tier:t, cost, usedFree, autoSold, full, guaranteed: typeof pityHit!=="undefined" && pityHit};
 }
 function sell(s,id,qty){
   const k=String(id), e=s.inv[k]; if(!e || e.lock) return 0;

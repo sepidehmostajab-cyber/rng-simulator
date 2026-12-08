@@ -179,6 +179,11 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
       </div>
     </div>
     <div class="side">
+      <div class="panel" id="pityBox" hidden>
+        <h3>Pity meter</h3>
+        <div class="bar-track"><div class="bar-fill" id="pityFill" style="width:0"></div></div>
+        <p class="muted" id="pityTxt" style="margin:8px 0 0;font-size:14px"></p>
+      </div>
       <div class="panel">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h3 style="margin:0">Free spins: <span id="fsCount">0</span></h3><input type="checkbox" class="switch" id="useFree" aria-label="Use free spins"></div>
         <p class="muted" id="fsTxt" style="margin:8px 0 0;font-size:14px"></p>
@@ -769,8 +774,8 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
 window.addEventListener("error",function(e){var m=document.getElementById("loadMsg"),l=document.getElementById("loading");if(m&&l&&!l.hidden){m.textContent="Error: "+(e.message||"a file didn't load")+". Try Ctrl+F5.";}});
 setTimeout(function(){var m=document.getElementById("loadMsg"),l=document.getElementById("loading");if(m&&l&&!l.hidden&&m.textContent==="Connecting…"){m.innerHTML="Still connecting… If this doesn't go away, press <b>Ctrl+F5</b>.";}},12000);
 </script>
-<script src="firebase-config.js?v=24"></script>
-<script src="logic.js?v=24"></script>
-<script type="module" src="app.js?v=24"></script>
+<script src="firebase-config.js?v=25"></script>
+<script src="logic.js?v=25"></script>
+<script type="module" src="app.js?v=25"></script>
 </body>
 </html>

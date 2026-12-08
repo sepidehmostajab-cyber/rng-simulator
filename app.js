@@ -218,6 +218,10 @@ function renderSpin(){
   $("cabStats").innerHTML=`<span class="pill">Price ${M.price===0?"FREE":fmt(M.price)}</span><span class="pill">Luck ${M.luck}x</span><span class="pill">Your luck ${+luck.toFixed(1)}x</span>`;
   updateSpinBtn();
   const dist=G.machineDist(S.machine,luck);
+  $("pityBox").hidden=!G.FEATURES.u11;
+  if(G.FEATURES.u11){ const pt=G.pityTier(dist), pc=S.pity[S.machine]||0;
+    $("pityFill").style.width=Math.min(100,pc/G.PITY_SPINS*100)+"%";
+    $("pityTxt").innerHTML=`<b>${pc.toLocaleString("en-US")} / ${G.PITY_SPINS.toLocaleString("en-US")}</b> spins without <span class="tname t${pt}">${TIERS[pt].n}</span> or better on this machine. At ${G.PITY_SPINS.toLocaleString("en-US")}, your next spin is <b>guaranteed</b> ${TIERS[pt].n} or better! (Free spins don't count.)`; }
   renderFreeBox();
   $("oddsBody").innerHTML=dist.slice(0,G.maxRollTier()+1).map((p,t)=>`<tr class="t${t}"><td><span class="tname">${TIERS[t].n}</span></td><td>${oneIn(p)}</td><td>${(p*100<0.01?"<0.01":(p*100).toFixed(2))}%</td></tr>`).join("");
   $("stopSel").innerHTML=TIERS.slice(0,G.maxRollTier()+1).map((t,i)=>`<option value="${i}" ${S.auto.stop===i?"selected":""}>${t.n} or better</option>`).join("")+`<option value="99" ${S.auto.stop===99?"selected":""}>Never stop for items</option>`;
@@ -274,7 +278,7 @@ function doSpin(opts){
     clearInterval(iv); spinning=false;
     const st=$("stage"); st.classList.remove("spinning"); st.classList.add("landed");
     const it=r.item, dist=G.machineDist(S.machine,G.effLuck(S,S.machine,now));
-    slotShow(it, `${TIERS[it.t].n} · ${oneIn(dist[it.t]*it.w)} · ${fmt(it.price)}${r.autoSold?" · auto-sold":""}${r.full?" (inventory full)":""}${r.usedFree?" · free spin":""}`);
+    slotShow(it, `${TIERS[it.t].n} · ${oneIn(dist[it.t]*it.w)} · ${fmt(it.price)}${r.autoSold?" · auto-sold":""}${r.full?" (inventory full)":""}${r.usedFree?" · free spin":""}${r.guaranteed?" · PITY!":""}`);
     recent.unshift({...it,sold:r.autoSold}); recent=recent.slice(0,15); renderRecent();
     sfx("win",it.t);
     if(autoOn && it.t>=2 && (S.settings.antiStop || (S.settings.rarityPop && (S.settings.autoSpeed??50)>=70))) rarityPop(it.t);
@@ -1559,7 +1563,7 @@ const U11_AT=Date.UTC(2026,11,9,8,50,0);   // 09:50 Stockholm time on Dec 9
 const u11Live=()=>!!net && net.serverNowSync()>=U11_AT;
 function liveVersion(){ return u11Live()?11:newLive()?10:reportsLive()?9:8; }
 const UPDATES=[
-  {v:11,date:"Dec 9, 2026",items:[["N","5 new rarities better than Holy: Cosmic, Infinity, Omega, GODLY and ABTINIUM"],["N","500 new machines (#101 to #600), from THE IMPOSSIBLE 2 up to THE ABTINIUM"],["N","Spin Pets tab: unlock for $1B, spin pets, equip 3 for extra luck and money"],["N","Global Chat tab"],["N","Custom profile picture and banner"],["N","Rebirths are better: x2 luck per rebirth, +25% sell money per rebirth, and you keep some machines"],["N","Turbo Auto Spin: 2x faster for $50M (Settings → Auto Spin)"],["N","Anti-Stop now works in the Crafter too"],["N","Trade cooldown: 1 minute between trades"],["R","Co-Owner Panel (edith is no longer co-owner)"]]},
+  {v:11,date:"Dec 9, 2026",items:[["N","5 new rarities better than Holy: Cosmic, Infinity, Omega, GODLY and ABTINIUM"],["N","500 new machines (#101 to #600), from THE IMPOSSIBLE 2 up to THE ABTINIUM"],["N","Spin Pets tab: unlock for $1B, spin pets, equip 3 for extra luck and money"],["N","Global Chat tab"],["N","Custom profile picture and banner"],["N","Rebirths are better: x2 luck per rebirth, +25% sell money per rebirth, and you keep some machines"],["N","Turbo Auto Spin: 2x faster for $50M (Settings → Auto Spin)"],["N","Anti-Stop now works in the Crafter too"],["N","Pity is back! After 1,000 spins on a machine without its pity rarity, your next spin is guaranteed (for example EDE!!!! on THE BEYOND)"],["N","Trade cooldown: 1 minute between trades"],["R","Co-Owner Panel (edith is no longer co-owner)"]]},
   {v:10,date:"Dec 8, 2026",items:[["N","New rarity: EDE!!!! (better than Undiscovered)"],["N","New rarity: Holy (the best rarity in the game)"],["N","Crafter tab: unlock for $1B, then combine 2 items of the same rarity + $10M to get 1 item of the next rarity"],["N","12 new item shapes and 5 special items you can only get from the Crafter"],["N","50 new machines (#51 to #100), up to THE BEYOND with 10,000,000x luck"],["N","Co-Owner Panel for edith: global messages, and events or Server Luck when an owner says yes"],["N","Pick from 4 songs in Settings, including Abtin Is Cool On Rap 🎤"],["B","The big black-screen text for Impossible and Undiscovered was squeezed into a thin column"]]},
   {v:9,label:"Update 9.3",date:"Dec 8, 2026",items:[["B","The game got stuck on the loading screen when the server was busy or full"],["B","Some browsers kept using an old copy of a game file after an update"]]},
   {v:9,label:"Update 9.2",date:"Dec 8, 2026",items:[["N","THE FINAL FIVE is paused for now. It will come back later when it's ready!"]]},
@@ -1582,7 +1586,7 @@ const UPDATES=[
 const UPCOMINGS=[
   {v:9,name:"REPORT SYSTEM",desc:"Report players from their profile. Owners get a Report Tab.",at:REPORTS_AT,comp:1000,auto:true},
   {v:10,name:"EDE!!!!, HOLY, CRAFTER & 50 MACHINES",desc:"Two new rarities better than Undiscovered, the Crafter, 50 new machines, new item shapes and the Co-Owner Panel.",at:NEW_AT,comp:1000,auto:true},
-  {v:11,name:"PETS, CHAT, 5 RARITIES & 500 MACHINES",desc:"Spin Pets, Global Chat, custom profile pictures, Cosmic to ABTINIUM, 500 machines, better rebirths and Turbo Auto Spin.",at:U11_AT,comp:1000,auto:true},
+  {v:11,name:"PETS, CHAT, 5 RARITIES & 500 MACHINES",desc:"Spin Pets, Global Chat, custom profile pictures, Cosmic to ABTINIUM, 500 machines, better rebirths, the return of pity and Turbo Auto Spin.",at:U11_AT,comp:1000,auto:true},
 ];
 let UPCOMING=null;
 function pickUpcoming(){ GAME_VERSION=liveVersion(); UPCOMING=UPCOMINGS.find(u=>u.v>GAME_VERSION)||null; }
@@ -1628,7 +1632,7 @@ setInterval(()=>{ if(!net||!S) return; checkDelay();
     document.querySelector("#loading .ring").hidden=true; return;
   }
   try{
-    net=await import(MOCK?"./net-mock.js?v=24":"./net-firebase.js?v=24");
+    net=await import(MOCK?"./net-mock.js?v=25":"./net-firebase.js?v=25");
     $("loadMsg").textContent="Signing in…";
     ME=await within(net.init(),15000,null);
     if(!ME) throw new Error("Firebase didn't answer. Check your internet and try again");
