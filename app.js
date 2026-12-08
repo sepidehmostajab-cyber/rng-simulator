@@ -1,4 +1,7 @@
 const MOCK=new URLSearchParams(location.search).has("mock");
+// Never wait forever for Firebase (for example when the free daily limit is used up)
+const within=(p,ms,fallback)=>Promise.race([Promise.resolve(p).catch(()=>fallback),new Promise(r=>setTimeout(()=>r(fallback),ms))]);
+let cloudDown=false;
 G.setFeatures({newTiers:false}); // turned on at release time (or for owners)
 let net;
 const {TIERS,ITEMS,MACHINES,ACH,DAILY,COLL_MILESTONES,PITY_SPINS,fmt,oneIn}=G;
@@ -17,7 +20,9 @@ function save(){ dirty=true; clearTimeout(saveT); saveT=setTimeout(()=>{ try{ lo
 async function cloudSave(force){
   if(!S||!dirty||cloudBusy||BLOCKED) return; if(!force && Date.now()-lastCloud<10000) return;
   cloudBusy=true; dirty=false; lastCloud=Date.now();
-  try{ await net.writeSave(S); }catch(e){ dirty=true; console.warn("save failed",e); }
+  const ok=await within(net.writeSave(S).then(()=>true),8000,false);
+  if(!ok){ dirty=true; if(!cloudDown){ cloudDown=true; toast("⚠️ Online saving is paused (the server is busy or full for today). Your progress is still saved on this device."); } }
+  else cloudDown=false;
   cloudBusy=false;
 }
 setInterval(()=>cloudSave(false),2000);
@@ -560,11 +565,11 @@ async function startGame(){
   const v=$("wNick").value.trim();
   if(!NICK_RE.test(v)){ $("wMsg").textContent="Nickname must be 3 to 16 letters, numbers or _."; $("wMsg").style.color="var(--bad)"; sfx("bad"); return; }
   if(starting) return; starting=true; $("wStart").disabled=true; $("wMsg").textContent="Checking name…";
-  const r=await net.claimNick(v,null).catch(()=>"error");
+  const r=await within(net.claimNick(v,null),8000,"error");
   starting=false; $("wStart").disabled=false;
   if(r==="taken"){ $("wMsg").textContent="⚠ "+v+" is already taken. Try another nickname."; $("wMsg").style.color="var(--bad)"; sfx("bad"); return; }
   if(r!=="ok"){ $("wMsg").textContent="Couldn't connect. Check your internet and try again."; $("wMsg").style.color="var(--bad)"; return; }
-  S=G.newState(v); S.id=net.myUid(); shownMoney=0; save(); await cloudSave(true); await publishNow(); $("welcome").hidden=true; boot(); startMusic();
+  S=G.newState(v); S.id=net.myUid(); shownMoney=0; save(); await within(cloudSave(true),8000); await within(publishNow(),8000); $("welcome").hidden=true; boot(); startMusic();
   toast("<b>Welcome, "+esc(v)+"!</b> Classic is free forever, and you have 10 free spins for better machines. Good luck!");
 }
 $("wStart").addEventListener("click",startGame);
@@ -599,7 +604,7 @@ function pubData(){
 }
 async function publishNow(){
   if(!S||pubBusy) return; pubBusy=true; lastPub=Date.now();
-  try{ await net.publish(pubData()); }catch(e){ console.warn("publish failed",e); }
+  await within(net.publish(pubData()),8000,null);
   pubBusy=false;
 }
 async function getPub(uid,fresh){
@@ -1391,6 +1396,7 @@ const newLive=()=>!!net && net.serverNowSync()>=NEW_AT;
 function liveVersion(){ return newLive()?10:reportsLive()?9:8; }
 const UPDATES=[
   {v:10,date:"Dec 8, 2026",items:[["N","New rarity: EDE!!!! (better than Undiscovered)"],["N","New rarity: Holy (the best rarity in the game)"],["N","Crafter tab: unlock for $1B, then combine 2 items of the same rarity + $10M to get 1 item of the next rarity"],["N","12 new item shapes and 5 special items you can only get from the Crafter"],["N","50 new machines (#51 to #100), up to THE BEYOND with 10,000,000x luck"],["N","Co-Owner Panel for edith: global messages, and events or Server Luck when an owner says yes"],["N","Pick from 4 songs in Settings, including Abtin Is Cool On Rap 🎤"],["B","The big black-screen text for Impossible and Undiscovered was squeezed into a thin column"]]},
+  {v:9,label:"Update 9.3",date:"Dec 8, 2026",items:[["B","The game got stuck on the loading screen when the server was busy or full"],["B","Some browsers kept using an old copy of a game file after an update"]]},
   {v:9,label:"Update 9.2",date:"Dec 8, 2026",items:[["N","THE FINAL FIVE is paused for now. It will come back later when it's ready!"]]},
   {v:9,label:"Update 9.1",date:"Dec 7, 2026",items:[["N","Free spin switch on the Spin tab: free spins are only used when you turn it on, and they give Common to Epic"],["R","The pity meter"],["B","Owners' Force Roll only worked on themselves, not on other players"]]},
   {v:9,date:"Dec 7, 2026",items:[["N","Report System: report players from their profile. Owners get a Report Tab with Kick, Ban and Dismiss"]]},
@@ -1457,15 +1463,17 @@ setInterval(()=>{ if(!net||!S) return; checkDelay();
     document.querySelector("#loading .ring").hidden=true; return;
   }
   try{
-    net=await import(MOCK?"./net-mock.js?v=22":"./net-firebase.js?v=9");
+    net=await import(MOCK?"./net-mock.js?v=23":"./net-firebase.js?v=23");
     $("loadMsg").textContent="Signing in…";
-    ME=await net.init();
-    await net.serverNow().catch(()=>{});
-    const ban=await net.getBan().catch(()=>null);
+    ME=await within(net.init(),15000,null);
+    if(!ME) throw new Error("Firebase didn't answer. Check your internet and try again");
+    await within(net.serverNow(),5000,null);
+    const ban=await within(net.getBan(),5000,null);
     if(banActive(ban)){ $("loading").hidden=true; showBlock("ban","🚫 Banned",banText(ban),false); return; }
     net.watchConfig(onConfig);
     $("loadMsg").textContent="Loading your save…";
-    const cloud=await net.loadSave().catch(()=>null), local=loadLocal();
+    $("loadMsg").textContent="Loading your save…";
+    const cloud=await within(net.loadSave(),7000,null), local=loadLocal();
     let s=cloud;
     if(local && (!cloud || (local.stats.spins>cloud.stats.spins))) s=local;
     $("loading").hidden=true;
