@@ -66,7 +66,7 @@ function avatar(i,size){
 }
 
 /* ---------- sound ---------- */
-let AC=null, musicT=0, musicStep=0, musicGain=null;
+let AC=null, musicT=null, musicStep=0, musicGain=null;
 function ac(){ if(!AC){ try{ AC=new (window.AudioContext||window.webkitAudioContext)(); musicGain=AC.createGain(); musicGain.connect(AC.destination); }catch(e){} } if(AC&&AC.state==="suspended") AC.resume(); return AC; }
 function tone(freq,dur,type,vol,delay){
   if(!S||S.settings.mute) return; const a=ac(); if(!a) return;
@@ -88,17 +88,51 @@ function sfx(kind,tier){
   }
   else if(kind==="mystery"){ [55,58,61.7].forEach((f,i)=>tone(f,4.5,"sawtooth",.18,i*.4)); tone(1760,3,"sine",.05,1.5); }
 }
+/* ---------- music: 4 songs (1-3 are beats made live in the browser, 4 is an MP3) ---------- */
+const TRACKS=[
+  {n:"Neon Arcade", ms:300},
+  {n:"Lucky Lo-Fi", ms:380, needs:true},
+  {n:"Hype Spin", ms:150, needs:true},
+  {n:"Abtin Is Cool On Rap 🎤", mp3:"abtin-rap.mp3", needs:true}
+];
 const MEL=[262,330,392,523,392,330,294,349,440,587,440,349,247,311,370,494,370,311,262,330,392,659,523,392];
-function musicTick(){
-  if(!S||S.settings.mute||S.settings.music<=0||musicPaused||!AC) return;
-  const n=MEL[musicStep++%MEL.length], t=AC.currentTime;
-  const o=AC.createOscillator(), g=AC.createGain(); o.type="triangle"; o.frequency.value=n/2;
-  g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(.06*S.settings.music,t+.02); g.gain.exponentialRampToValueAtTime(.0001,t+.32);
-  o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t+.35);
-  if(musicStep%4===1){ const b=AC.createOscillator(), bg=AC.createGain(); b.type="sine"; b.frequency.value=n/4; bg.gain.setValueAtTime(.08*S.settings.music,t); bg.gain.exponentialRampToValueAtTime(.0001,t+1); b.connect(bg); bg.connect(AC.destination); b.start(t); b.stop(t+1.05); }
+const LOFI=[[220,262,330],[196,247,294],[175,220,262],[196,247,330]];
+const HYPE=[55,55,65,55,73,55,65,49];
+let noiseBuf=null, rapAudio=null, musicPaused=false;
+function trackNow(){ let t=(S&&S.settings.track)||0; if(TRACKS[t]&&TRACKS[t].needs&&!G.FEATURES.newTiers) t=0; return t; }
+function musicOn(){ return S&&!S.settings.mute&&S.settings.music>0&&!musicPaused; }
+function noise(t,dur,vol,hp){
+  if(!noiseBuf){ noiseBuf=AC.createBuffer(1,AC.sampleRate*.5,AC.sampleRate); const d=noiseBuf.getChannelData(0); for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1; }
+  const s=AC.createBufferSource(), f=AC.createBiquadFilter(), g=AC.createGain(); s.buffer=noiseBuf; f.type="highpass"; f.frequency.value=hp;
+  g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(.0001,t+dur); s.connect(f); f.connect(g); g.connect(AC.destination); s.start(t); s.stop(t+dur+.02);
 }
-let musicPaused=false;
-function startMusic(){ if(musicT) return; ac(); musicT=setInterval(musicTick,300); }
+function kick(t,vol){ const o=AC.createOscillator(), g=AC.createGain(); o.frequency.setValueAtTime(140,t); o.frequency.exponentialRampToValueAtTime(40,t+.15); g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(.0001,t+.25); o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t+.3); }
+function note(t,f,dur,type,vol){ const o=AC.createOscillator(), g=AC.createGain(); o.type=type; o.frequency.value=f; g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(vol,t+.02); g.gain.exponentialRampToValueAtTime(.0001,t+dur); o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t+dur+.05); }
+function musicTick(){
+  const tr=trackNow();
+  if(TRACKS[tr].mp3){ syncRap(); return; } else if(rapAudio && !rapAudio.paused) rapAudio.pause();
+  if(!musicOn()||!AC) return;
+  const v=S.settings.music, t=AC.currentTime, st=musicStep++;
+  if(tr===0){ const n=MEL[st%MEL.length]; note(t,n/2,.32,"triangle",.06*v); if(st%4===1) note(t,n/4,1,"sine",.08*v); }
+  else if(tr===1){ const bar=Math.floor(st/8)%LOFI.length, s=st%8;
+    if(s===0) LOFI[bar].forEach(f=>note(t,f,2.6,"sine",.035*v));
+    if(s===0||s===5) kick(t,.18*v); if(s===4) noise(t,.18,.05*v,1500); noise(t,.05,.025*v,7000); }
+  else if(tr===2){ const s=st%16;
+    if(s%4===0) kick(t,.25*v); if(s%8===4) noise(t,.15,.09*v,1800); if(s%2===1) noise(t,.04,.04*v,8000);
+    if(s%2===0) note(t,HYPE[(st>>1)%HYPE.length]*2,.14,"sawtooth",.04*v); if(s===0) note(t,[523,587,659,784][(st>>4)%4],.5,"square",.025*v); }
+}
+function syncRap(){
+  if(!rapAudio){ rapAudio=new Audio(TRACKS[3].mp3); rapAudio.loop=true; }
+  rapAudio.volume=Math.min(1,Math.max(0,(S?S.settings.music:0)));
+  if(musicOn()){ if(rapAudio.paused) rapAudio.play().catch(()=>{}); } else if(!rapAudio.paused) rapAudio.pause();
+}
+function startMusic(){
+  ac(); const ms=TRACKS[trackNow()].ms||300;
+  if(musicT && musicT.ms===ms) return;
+  if(musicT) clearInterval(musicT.id);
+  musicT={id:setInterval(musicTick,ms),ms};
+  if(TRACKS[trackNow()].mp3) syncRap();
+}
 document.addEventListener("pointerdown",()=>{ if(S) startMusic(); },{once:false});
 
 /* ---------- toasts, confetti, shake ---------- */
@@ -478,7 +512,7 @@ document.addEventListener("click",e=>{ if(e.target.id!=="antiOn") return; S.sett
 $("sSpeed").addEventListener("input",e=>{ const was=(S.settings.autoSpeed??50)>=70; S.settings.autoSpeed=+e.target.value; save(); renderSpeed(); if(!was && S.settings.autoSpeed>=70) toast("<b>Unlocked:</b> rarity popup setting!"); });
 $("sPop").addEventListener("change",e=>{ S.settings.rarityPop=e.target.checked; save(); });
 function renderSettings(){
-  renderSpeed(); renderAnnShow();
+  renderSpeed(); renderAnnShow(); renderTracks();
   $("sNick").value=S.nick; $("sMusic").value=S.settings.music; $("sSfx").value=S.settings.sfx;
   $("sMute").checked=S.settings.mute; $("sShake").checked=S.settings.shake; $("sReduce").checked=S.settings.reduce; $("sTheme").value=S.settings.theme;
   renderAccount();
@@ -495,9 +529,14 @@ $("sNickBtn").addEventListener("click",async()=>{
   S.nick=v; save(); cloudSave(true); publishNow(); renderTop(); $("sNickMsg").textContent="Saved! You are now "+v+".";
 });
 $("sMusic").addEventListener("input",e=>{ S.settings.music=+e.target.value; save(); startMusic(); });
+function renderTracks(){
+  const cur=trackNow();
+  $("sTracks").innerHTML=TRACKS.map((t,i)=>{ const locked=t.needs&&!G.FEATURES.newTiers; return `<button class="trk ${i===cur?"on2":""}" data-trk="${i}" ${locked?"disabled":""}><b>${i+1}</b> ${esc(t.n)}${locked?' <span class="muted">(12:00)</span>':""}</button>`; }).join("");
+}
+$("sTracks").addEventListener("click",e=>{ const b=e.target.closest("[data-trk]"); if(!b) return; S.settings.track=+b.dataset.trk; musicStep=0; save(); startMusic(); musicTick(); renderTracks(); });
 $("sSfx").addEventListener("input",e=>{ S.settings.sfx=+e.target.value; save(); });
 $("sSfx").addEventListener("change",()=>sfx("win",2));
-$("sMute").addEventListener("change",e=>{ S.settings.mute=e.target.checked; save(); });
+$("sMute").addEventListener("change",e=>{ S.settings.mute=e.target.checked; save(); musicTick(); });
 $("sShake").addEventListener("change",e=>{ S.settings.shake=e.target.checked; save(); if(e.target.checked) shake(); });
 $("sReduce").addEventListener("change",e=>{ S.settings.reduce=e.target.checked; save(); applySettings(); });
 $("sTheme").addEventListener("change",e=>{ S.settings.theme=e.target.value; save(); applySettings(); });
@@ -1351,7 +1390,7 @@ const earlyAccess=()=>!!S && EARLY_ACCESS.includes(String(S.nick||"").toLowerCas
 const newLive=()=>!!net && net.serverNowSync()>=NEW_AT;
 function liveVersion(){ return newLive()?10:reportsLive()?9:8; }
 const UPDATES=[
-  {v:10,date:"Dec 8, 2026",items:[["N","New rarity: EDE!!!! (better than Undiscovered)"],["N","New rarity: Holy (the best rarity in the game)"],["N","Crafter tab: unlock for $1B, then combine 2 items of the same rarity + $10M to get 1 item of the next rarity"],["N","12 new item shapes and 5 special items you can only get from the Crafter"],["N","50 new machines (#51 to #100), up to THE BEYOND with 10,000,000x luck"],["N","Co-Owner Panel for edith: global messages, and events or Server Luck when an owner says yes"],["B","The big black-screen text for Impossible and Undiscovered was squeezed into a thin column"]]},
+  {v:10,date:"Dec 8, 2026",items:[["N","New rarity: EDE!!!! (better than Undiscovered)"],["N","New rarity: Holy (the best rarity in the game)"],["N","Crafter tab: unlock for $1B, then combine 2 items of the same rarity + $10M to get 1 item of the next rarity"],["N","12 new item shapes and 5 special items you can only get from the Crafter"],["N","50 new machines (#51 to #100), up to THE BEYOND with 10,000,000x luck"],["N","Co-Owner Panel for edith: global messages, and events or Server Luck when an owner says yes"],["N","Pick from 4 songs in Settings, including Abtin Is Cool On Rap 🎤"],["B","The big black-screen text for Impossible and Undiscovered was squeezed into a thin column"]]},
   {v:9,label:"Update 9.2",date:"Dec 8, 2026",items:[["N","THE FINAL FIVE is paused for now. It will come back later when it's ready!"]]},
   {v:9,label:"Update 9.1",date:"Dec 7, 2026",items:[["N","Free spin switch on the Spin tab: free spins are only used when you turn it on, and they give Common to Epic"],["R","The pity meter"],["B","Owners' Force Roll only worked on themselves, not on other players"]]},
   {v:9,date:"Dec 7, 2026",items:[["N","Report System: report players from their profile. Owners get a Report Tab with Kick, Ban and Dismiss"]]},
@@ -1418,7 +1457,7 @@ setInterval(()=>{ if(!net||!S) return; checkDelay();
     document.querySelector("#loading .ring").hidden=true; return;
   }
   try{
-    net=await import(MOCK?"./net-mock.js?v=21":"./net-firebase.js?v=9");
+    net=await import(MOCK?"./net-mock.js?v=22":"./net-firebase.js?v=9");
     $("loadMsg").textContent="Signing in…";
     ME=await net.init();
     await net.serverNow().catch(()=>{});

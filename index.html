@@ -500,6 +500,12 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
 .set{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
 .set:last-child{border-bottom:0}
 .set input[type=range]{accent-color:var(--acc);width:150px}
+.tracks{display:grid;gap:6px}
+.trk{display:flex;gap:10px;align-items:center;text-align:left;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:#0d0719;font-weight:700;min-height:44px}
+.trk b{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;background:var(--panel2);font-family:"Chakra Petch",sans-serif;flex:none}
+.trk.on2{border-color:var(--acc);box-shadow:0 0 14px color-mix(in srgb,var(--acc) 45%,transparent)}
+.trk.on2 b{background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff}
+.trk:disabled{opacity:.5;cursor:not-allowed}
 .switch{appearance:none;width:50px;height:28px;border-radius:999px;background:#0d0719;border:1px solid var(--line);position:relative;cursor:pointer;flex:none}
 .switch::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:var(--soft);transition:left .2s}
 .switch:checked{background:var(--acc)}.switch:checked::after{left:25px;background:#fff}
@@ -513,6 +519,7 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
       <p id="sNickMsg" class="muted" style="font-size:14px;min-height:1.5em;margin:8px 0 0"></p>
     </div>
     <div class="panel"><h3>Sound</h3>
+      <div class="set" style="display:block"><div style="margin-bottom:8px">Music</div><div class="tracks" id="sTracks"></div></div>
       <div class="set"><label for="sMusic">Music volume</label><input type="range" id="sMusic" min="0" max="1" step="0.05"></div>
       <div class="set"><label for="sSfx">Sound effects volume</label><input type="range" id="sSfx" min="0" max="1" step="0.05"></div>
       <div class="set"><label for="sMute">Mute all sounds</label><input type="checkbox" class="switch" id="sMute"></div>
@@ -694,8 +701,8 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
 window.addEventListener("error",function(e){var m=document.getElementById("loadMsg"),l=document.getElementById("loading");if(m&&l&&!l.hidden){m.textContent="Error: "+(e.message||"a file didn't load")+". Try Ctrl+F5.";}});
 setTimeout(function(){var m=document.getElementById("loadMsg"),l=document.getElementById("loading");if(m&&l&&!l.hidden&&m.textContent==="Connecting…"){m.innerHTML="Still connecting… If this doesn't go away, press <b>Ctrl+F5</b>.";}},12000);
 </script>
-<script src="firebase-config.js?v=21"></script>
-<script src="logic.js?v=21"></script>
-<script type="module" src="app.js?v=21"></script>
+<script src="firebase-config.js?v=22"></script>
+<script src="logic.js?v=22"></script>
+<script type="module" src="app.js?v=22"></script>
 </body>
 </html>
