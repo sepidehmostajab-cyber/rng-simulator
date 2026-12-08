@@ -81,4 +81,8 @@ export async function announceMsg(nick, text){ put("announcements/" + newId(), {
 export async function sendReport(target, r){ put("reports/" + uid + "_" + target, { ...r, from: uid, target, status: "open", at: now() }); }
 export function watchReports(cb){ return watch(() => list("reports").sort((a, b) => b.at - a.at).slice(0, 100), cb); }
 export async function deleteReport(id){ del("reports/" + id); }
+export async function sendRequest(r){ const id = newId(); put("requests/" + id, { ...r, from: uid, status: "pending", at: now() }); return id; }
+export function watchRequests(cb){ return watch(() => list("requests").sort((a, b) => b.at - a.at).slice(0, 10), cb); }
+export function watchRequest(id, cb){ return watch(() => { const r = get("requests/" + id); return r ? { id, ...r } : null; }, cb); }
+export async function answerRequest(id, status, byNick){ const r = get("requests/" + id); if (!r || r.status !== "pending") return false; put("requests/" + id, { ...r, status, by: byNick }); return true; }
 export const isMock = true;

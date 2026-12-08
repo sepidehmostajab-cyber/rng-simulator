@@ -140,7 +140,7 @@ function renderView(){ ({spin:renderSpin,machines:renderMachines,inventory:rende
 /* ---------- top bar ---------- */
 let shownMoney=0, moneyRaf=0;
 function renderTop(){
-  $("tbNick").innerHTML=esc(S.nick)+(isOwnerNick(S.nick)?OTAG:""); renderAdminBtn(); $("tbTitle").textContent=S.title; $("tbAvatar").innerHTML=avatar(S.avatar,34);
+  $("tbNick").innerHTML=esc(S.nick)+tagFor(S.nick); renderAdminBtn(); $("tbTitle").textContent=S.title; $("tbAvatar").innerHTML=avatar(S.avatar,34);
   $("tbFree").textContent=S.free+" free spin"+(S.free===1?"":"s");
   const now=Date.now(), lb=G.luckBonus(S,now), bm=G.boostMult(S,now);
   $("tbLuck").textContent="Luck x"+(+lb.toFixed(2))+(bm>1?" ("+bm+"x boost "+Math.ceil((S.boost.until-now)/60000)+"m)":"");
@@ -299,7 +299,7 @@ document.addEventListener("click",e=>{
 /* ---------- MACHINES ---------- */
 function renderMachines(){
   const now=Date.now();
-  $("mgrid").innerHTML=MACHINES.map(M=>{
+  $("mgrid").innerHTML=MACHINES.filter(M=>G.machineOpen(M.i)).map(M=>{
     const un=S.unlocked.includes(M.i), dist=G.machineDist(M.i,M.luck*G.luckBonus(S,now)), needRb=S.rebirths<M.rebirth;
     const best=[4,5,6,7].map(t=>`<div class="mrow t${t}"><span class="tname">${TIERS[t].n}</span><b>${oneIn(dist[t])}</b></div>`).join("");
     const all=dist.slice(0,G.maxRollTier()+1).map((p,t)=>`<div class="mrow t${t}"><span class="tname">${TIERS[t].n}</span><b>${oneIn(p)}</b></div>`).join("");
@@ -588,10 +588,10 @@ function startOnline(){
 
 /* ---------- global announcements ---------- */
 function annText(a){
-  if(a.kind==="msg") return `📢 ${esc(a.nick)}${isOwnerNick(a.nick)?OTAG:""}: ${esc(a.text||"")}`;
+  if(a.kind==="msg") return `📢 ${esc(a.nick)}${tagFor(a.nick)}: ${esc(a.text||"")}`;
   const it=ITEMS[a.itemId], tn=TIERS[a.tier]?TIERS[a.tier].n:"Rare";
-  if(a.odds==="Crafted") return `⚒️ GLOBAL: ${esc(a.nick)}${isOwnerNick(a.nick)?OTAG:""} just crafted ${esc(it?it.name:"?")} (${tn})!<small>in the Crafter · worth ${fmt(+a.value||0)}</small>`;
-  return `🌍 GLOBAL: ${esc(a.nick)}${isOwnerNick(a.nick)?OTAG:""} just rolled ${esc(it?it.name:"?")} (${tn}), ${esc(a.odds)}!<small>on ${esc(a.machine)} · worth ${fmt(+a.value||0)}</small>`;
+  if(a.odds==="Crafted") return `⚒️ GLOBAL: ${esc(a.nick)}${tagFor(a.nick)} just crafted ${esc(it?it.name:"?")} (${tn})!<small>in the Crafter · worth ${fmt(+a.value||0)}</small>`;
+  return `🌍 GLOBAL: ${esc(a.nick)}${tagFor(a.nick)} just rolled ${esc(it?it.name:"?")} (${tn}), ${esc(a.odds)}!<small>on ${esc(a.machine)} · worth ${fmt(+a.value||0)}</small>`;
 }
 function onAnnouncements(list){
   annList=list.filter(a=>a.kind==="msg"||(a.tier>=4&&a.tier<=11));
@@ -752,7 +752,7 @@ function renderTradeWin(t){
   const cd=t.status==="countdown", myConf=t["conf"+sd], thConf=t["conf"+o];
   const pickRows=Object.entries(S.inv).filter(([k,e])=>!e.lock).map(([k,e])=>({it:ITEMS[+k],q:e.q})).sort((a,b)=>b.it.t-a.it.t||b.it.price-a.it.price);
   const box=$("tradeBox"), keepScroll=box.querySelector(".pick")?box.querySelector(".pick").scrollTop:0;
-  box.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2>Trading with ${esc(theirNick)}${isOwnerNick(theirNick)?OTAG:""}</h2><button class="btn sm" data-profile="${esc(t[o.toLowerCase()])}">View profile</button></div>
+  box.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2>Trading with ${esc(theirNick)}${tagFor(theirNick)}</h2><button class="btn sm" data-profile="${esc(t[o.toLowerCase()])}">View profile</button></div>
     <div class="tstatus" id="tStatus"></div>
     <div class="two">
       <div><h3 style="margin-bottom:8px">Your offer · ${fmt(G.offerValue(G.validOffer(myOff)))} ${myConf?'<span style="color:var(--good)">✓ confirmed</span>':""}</h3>
@@ -944,7 +944,12 @@ const OWNERS=["abtinowner","abtinowner_2","abtinowner_3"];
 const isOwnerNick=n=>OWNERS.includes(String(n||"").toLowerCase());
 const amOwner=()=>!!S && isOwnerNick(S.nick);
 const OTAG='<span class="otag">OWNER</span>';
-const ownerTag=p=>p&&isOwnerNick(p.nick)?OTAG:"";
+const CO_OWNERS=["edith"];
+const isCoNick=n=>CO_OWNERS.includes(String(n||"").toLowerCase());
+const amCo=()=>!!S && isCoNick(S.nick);
+const CTAG='<span class="ctag">CO-OWNER</span>';
+const tagFor=n=>isOwnerNick(n)?OTAG:isCoNick(n)?CTAG:"";
+const ownerTag=p=>p?tagFor(p.nick):"";
 let CFG={}, BLOCKED=false, cmdDone=new Set();
 const EVENTS={luck100:"100x LUCK EVENT",free:"FREE SPINS EVENT",money2:"DOUBLE MONEY EVENT",secret:"SECRET ITEM EVENT",abuse:"ADMIN ABUSE EVENT"};
 const EV_TXT={luck100:"Everyone gets 100x luck",free:"Every machine is free to spin",money2:"Selling gives double money",secret:"1 in 50 spins gives a Secret item",abuse:"ALL events at once!"};
@@ -1018,7 +1023,7 @@ let AT=null; // target player {id,nick} or null = me
 function itemOptions(withNone){
   return (withNone?'<option value="">No item</option>':"")+TIERS.map((t,ti)=>`<optgroup label="${t.n}">${ITEMS.filter(i=>i.t===ti).map(i=>`<option value="${i.id}">${esc(i.name)}${i.ex?" (exclusive)":""}</option>`).join("")}</optgroup>`).join("");
 }
-function renderAdminBtn(){ $("adminBtn").hidden=!amOwner(); $("reportBtn").hidden=!amOwner(); if(amOwner()) startReports(); }
+function renderAdminBtn(){ $("adminBtn").hidden=!amOwner(); $("reportBtn").hidden=!amOwner(); if(amOwner()){ startReports(); startRequests(); } $("coBtn").hidden=!(amCo()&&G.FEATURES.newTiers); }
 $("adminBtn").addEventListener("click",()=>{ if(amOwner()) openAdmin(); });
 function openAdmin(){
   const fx=S.adminFx||{}, ev=eventActive(), sl=serverLuck(), opts=itemOptions(false);
@@ -1185,6 +1190,74 @@ $("crafterBody").addEventListener("click",async e=>{
   }
 });
 
+/* ================= CO-OWNER PANEL ================= */
+let coWait=null, coUnsub=null, coTimer=0;
+$("coBtn").addEventListener("click",()=>{ if(amCo()) openCo(); });
+function openCo(){
+  $("coBox").innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="color:#7fe7ff">🛡️ Co-Owner Panel</h2><button class="btn sm" id="coClose">Close</button></div>
+  <p class="muted" style="margin:6px 0 0">Global messages go out right away. Events and Server Luck need an owner to say yes within 5 seconds.</p>
+  <div class="agrid">
+    <div class="abox"><h3>📢 Global message</h3><div class="arow"><input type="text" id="coMsg" placeholder="Message to everyone" maxlength="200"><button class="btn sm blue" id="coSend">Send</button></div></div>
+    <div class="abox"><h3>🎉 Ask for an event</h3>
+      <div class="arow"><select id="coEv" aria-label="Event">${Object.entries(EVENTS).map(([k,n])=>`<option value="${k}">${n}</option>`).join("")}</select></div>
+      <div class="arow"><input type="text" inputmode="numeric" id="coEvMin" value="10" placeholder="Minutes" aria-label="Minutes"><button class="btn sm acc" id="coAskEv">Ask owners</button></div></div>
+    <div class="abox"><h3>🍀 Ask for Server Luck</h3>
+      <div class="arow"><select id="coMult" aria-label="Luck">${[2,3,5,10,25,50,100].map(x=>`<option value="${x}">x${x}</option>`).join("")}</select><input type="text" inputmode="numeric" id="coLuckMin" value="15" placeholder="Minutes" aria-label="Minutes"><button class="btn sm acc" id="coAskLuck">Ask owners</button></div></div>
+  </div>
+  <div class="tstatus" id="coStatus"></div>`;
+  $("coOvl").hidden=false;
+}
+function coSay(html){ const el=$("coStatus"); if(el) el.innerHTML=html; }
+async function coAsk(req){
+  if(coWait) return coSay("Wait for the last request first.");
+  let id; try{ id=await net.sendRequest({...req,nick:S.nick}); }catch(e){ return coSay('<span style="color:var(--bad)">Couldn\'t send the request.</span>'); }
+  coWait=id; let left=5;
+  const what=req.kind==="event"?EVENTS[req.type]:"SERVER LUCK x"+req.mult;
+  const tick=()=>coSay(`⏳ Asking the owners for <b>${esc(what)}</b> (${req.minutes} min)… <b>${left}</b>`);
+  tick(); clearInterval(coTimer); coTimer=setInterval(()=>{ left--; if(left>0) tick(); else finish("declined",null); },1000);
+  const finish=(st,by)=>{ clearInterval(coTimer); if(coUnsub) coUnsub(); coUnsub=null; coWait=null;
+    if(st==="accepted"){ coSay(`<span style="color:var(--good)">✅ ${esc(by||"An owner")} accepted! ${esc(what)} is starting.</span>`); sfx("win",5); }
+    else { coSay(`<span style="color:var(--bad)">❌ Request declined${by?" by "+esc(by):" (no answer in 5 seconds)"}.</span>`); sfx("bad"); } };
+  coUnsub=net.watchRequest(id,r=>{ if(r && r.status!=="pending") finish(r.status,r.by); });
+}
+$("coBox").addEventListener("click",async e=>{
+  const b=e.target.closest("button"); if(!b||!amCo()) return;
+  if(b.id==="coClose"){ $("coOvl").hidden=true; return; }
+  if(b.id==="coSend"){ const t=$("coMsg").value.trim(); if(!t) return coSay("Type a message."); try{ await net.announceMsg(S.nick,t); $("coMsg").value=""; coSay('<span style="color:var(--good)">Message sent to everyone!</span>'); }catch(err){ coSay('<span style="color:var(--bad)">Couldn\'t send.</span>'); } return; }
+  if(b.id==="coAskEv"){ const m=Math.max(1,Math.min(1440,parseInt($("coEvMin").value)||10)); return coAsk({kind:"event",type:$("coEv").value,minutes:m}); }
+  if(b.id==="coAskLuck"){ const m=Math.max(1,Math.min(1440,parseInt($("coLuckMin").value)||15)); return coAsk({kind:"luck",mult:+$("coMult").value,minutes:m}); }
+});
+/* owners: answer co-owner requests */
+let reqOn=false, reqShown=null, reqTimer=0;
+function startRequests(){ if(reqOn) return; reqOn=true; net.watchRequests(onRequests); }
+function onRequests(list){
+  const now=net.serverNowSync();
+  const live=list.filter(r=>r.status==="pending" && now-(r.at||now)<5500);
+  if(reqShown && !live.some(r=>r.id===reqShown)) hideReq();
+  if(!reqShown && live.length) showReq(live[0]);
+}
+function showReq(r){
+  reqShown=r.id; const box=$("coReq");
+  const what=r.kind==="event"?(EVENTS[r.type]||"an event"):"SERVER LUCK x"+(+r.mult||1);
+  box.innerHTML=`<div style="font-size:17px"><b>${esc(r.nick||"?")}</b>${CTAG} wants to make <b>${esc(what)}</b> for <b>${+r.minutes||0} minutes</b>. Would you accept?</div>
+    <div class="bar-track" style="margin:10px 0"><div class="bar-fill" id="reqBar" style="width:100%"></div></div>
+    <div style="display:flex;gap:8px"><button class="btn green" id="reqYes" style="flex:1">Yes</button><button class="btn red" id="reqNo" style="flex:1">No</button></div>`;
+  box.hidden=false; sfx("win",4);
+  const t0=r.at||net.serverNowSync();
+  clearInterval(reqTimer); reqTimer=setInterval(()=>{ const left=5000-(net.serverNowSync()-t0); if(left<=0){ hideReq(); net.answerRequest(r.id,"declined",null).catch(()=>{}); return; } const bar=$("reqBar"); if(bar) bar.style.width=(left/50)+"%"; },100);
+  $("reqNo").onclick=()=>{ hideReq(); net.answerRequest(r.id,"declined",S.nick).catch(()=>{}); };
+  $("reqYes").onclick=async()=>{ hideReq();
+    const ok=await net.answerRequest(r.id,"accepted",S.nick).catch(()=>false); if(!ok) return toast("Too late, the request already ended.");
+    const m=Math.max(1,Math.min(1440,+r.minutes||10)), until=net.serverNowSync()+m*60000;
+    try{
+      if(r.kind==="event"&&EVENTS[r.type]){ await net.setConfig({event:{type:r.type,until,by:r.nick}}); await net.announceMsg(S.nick,"🎉 "+EVENTS[r.type]+" started by "+r.nick+" (CO-OWNER) for "+m+" minutes!").catch(()=>{}); }
+      else if(r.kind==="luck"){ const x=Math.max(2,Math.min(100,+r.mult||2)); await net.setConfig({serverLuck:{mult:x,until}}); await net.announceMsg(S.nick,"🍀 SERVER LUCK x"+x+" started by "+r.nick+" (CO-OWNER) for "+m+" minutes!").catch(()=>{}); }
+      toast("Accepted!");
+    }catch(e){ toast("Failed: "+esc(e.code||e.message)); }
+  };
+}
+function hideReq(){ $("coReq").hidden=true; reqShown=null; clearInterval(reqTimer); }
+
 /* ================= RULES ================= */
 // Raise RULES_VERSION when the rules change, so everyone has to agree again.
 const RULES_VERSION=1;
@@ -1244,7 +1317,7 @@ function renderReports(){
   $("reportBox").innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="color:#ff8a96">🚩 Report Tab <span class="muted" style="font-size:18px">${reports.length} open</span></h2><button class="btn sm" id="rClose">Close</button></div>
     <div class="arow" style="margin-top:10px"><select id="rBanDur" aria-label="Ban length" style="flex:0 1 200px"><option value="1">Ban: 1 hour</option><option value="24" selected>Ban: 1 day</option><option value="168">Ban: 7 days</option><option value="720">Ban: 30 days</option><option value="perm">Ban: permanent</option></select><span class="muted" style="font-size:13px">used by the Ban buttons below</span></div>
     <div class="rlist">${reports.length?reports.map(r=>`<div class="rcard">
-      <div class="rh"><b style="font-size:17px">${esc(r.targetNick||"?")}${isOwnerNick(r.targetNick)?OTAG:""}</b><span class="rr">${esc(r.reason||"")}</span>${counts[r.target]>1?`<span class="muted" style="font-size:13px">reported by ${counts[r.target]} players</span>`:""}<span class="muted" style="font-size:13px;margin-left:auto">${r.at?new Date(r.at).toLocaleString():""}</span></div>
+      <div class="rh"><b style="font-size:17px">${esc(r.targetNick||"?")}${tagFor(r.targetNick)}</b><span class="rr">${esc(r.reason||"")}</span>${counts[r.target]>1?`<span class="muted" style="font-size:13px">reported by ${counts[r.target]} players</span>`:""}<span class="muted" style="font-size:13px;margin-left:auto">${r.at?new Date(r.at).toLocaleString():""}</span></div>
       <p>${r.text?esc(r.text):'<span class="muted">No message.</span>'}</p>
       <div class="muted" style="font-size:13px;margin-bottom:8px">Reported by ${esc(r.fromNick||"?")}</div>
       <div class="ra"><button class="btn sm" data-profile="${esc(r.target)}">View profile</button><button class="btn sm blue" data-rinspect="${esc(r.target)}" data-n="${esc(r.targetNick||"")}">Inspect</button><button class="btn sm red" data-rkick="${esc(r.target)}">Kick</button><button class="btn sm red" data-rban="${esc(r.target)}" data-n="${esc(r.targetNick||"")}">Ban</button><button class="btn sm green" data-rdismiss="${esc(r.id)}">Dismiss</button></div>
@@ -1278,7 +1351,7 @@ const earlyAccess=()=>!!S && EARLY_ACCESS.includes(String(S.nick||"").toLowerCas
 const newLive=()=>!!net && net.serverNowSync()>=NEW_AT;
 function liveVersion(){ return newLive()?10:reportsLive()?9:8; }
 const UPDATES=[
-  {v:10,date:"Dec 8, 2026",items:[["N","New rarity: EDE!!!! (better than Undiscovered)"],["N","New rarity: Holy (the best rarity in the game)"],["N","Crafter tab: unlock for $1B, then combine 2 items of the same rarity + $10M to get 1 item of the next rarity"],["N","12 new item shapes and 5 special items you can only get from the Crafter"],["B","The big black-screen text for Impossible and Undiscovered was squeezed into a thin column"]]},
+  {v:10,date:"Dec 8, 2026",items:[["N","New rarity: EDE!!!! (better than Undiscovered)"],["N","New rarity: Holy (the best rarity in the game)"],["N","Crafter tab: unlock for $1B, then combine 2 items of the same rarity + $10M to get 1 item of the next rarity"],["N","12 new item shapes and 5 special items you can only get from the Crafter"],["N","50 new machines (#51 to #100), up to THE BEYOND with 10,000,000x luck"],["N","Co-Owner Panel for edith: global messages, and events or Server Luck when an owner says yes"],["B","The big black-screen text for Impossible and Undiscovered was squeezed into a thin column"]]},
   {v:9,label:"Update 9.2",date:"Dec 8, 2026",items:[["N","THE FINAL FIVE is paused for now. It will come back later when it's ready!"]]},
   {v:9,label:"Update 9.1",date:"Dec 7, 2026",items:[["N","Free spin switch on the Spin tab: free spins are only used when you turn it on, and they give Common to Epic"],["R","The pity meter"],["B","Owners' Force Roll only worked on themselves, not on other players"]]},
   {v:9,date:"Dec 7, 2026",items:[["N","Report System: report players from their profile. Owners get a Report Tab with Kick, Ban and Dismiss"]]},
@@ -1298,7 +1371,7 @@ const UPDATES=[
 // 18:00 Stockholm time on Dec 8 = 17:00 UTC
 const UPCOMINGS=[
   {v:9,name:"REPORT SYSTEM",desc:"Report players from their profile. Owners get a Report Tab.",at:REPORTS_AT,comp:1000,auto:true},
-  {v:10,name:"EDE!!!!, HOLY & CRAFTER",desc:"Two new rarities better than Undiscovered, the Crafter tab and new item shapes.",at:NEW_AT,comp:1000,auto:true},
+  {v:10,name:"EDE!!!!, HOLY, CRAFTER & 50 MACHINES",desc:"Two new rarities better than Undiscovered, the Crafter, 50 new machines, new item shapes and the Co-Owner Panel.",at:NEW_AT,comp:1000,auto:true},
   // THE FINAL FIVE is paused for now. Add the next upcoming update here.
 ];
 let UPCOMING=null;
@@ -1345,7 +1418,7 @@ setInterval(()=>{ if(!net||!S) return; checkDelay();
     document.querySelector("#loading .ring").hidden=true; return;
   }
   try{
-    net=await import(MOCK?"./net-mock.js?v=20":"./net-firebase.js?v=9");
+    net=await import(MOCK?"./net-mock.js?v=21":"./net-firebase.js?v=9");
     $("loadMsg").textContent="Signing in…";
     ME=await net.init();
     await net.serverNow().catch(()=>{});

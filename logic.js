@@ -86,8 +86,11 @@ const DAILY_EX = ["Weekly Star","Calendar Crown","Sunday Sun","Loyal Heart"].map
 const CREST = [1,2,3,4,5].map(k=>ITEMS.find(i=>i.name==="Rebirth Crest "+["I","II","III","IV","V"][k-1]).id);
 
 /* ---------- odds ---------- */
+// Above 10,000x luck (machines #51-#100), the top rarities get an extra boost so EDE!!!! and Holy become reachable.
+const HIGH_BOOST = [4.2,4.9,4.9,4.9];   // for Impossible, Undiscovered, EDE!!!!, Holy
 function tierDist(luck){
-  const w = TIERS.map(t=>t.p*Math.pow(luck,t.a)), s = w.reduce((a,b)=>a+b,0);
+  const k = Math.min(1000, Math.max(1, luck/1e4));
+  const w = TIERS.map((t,i)=>t.p*Math.pow(luck,t.a)*(i>=8 && k>1 ? Math.pow(k,HIGH_BOOST[i-8]) : 1)), s = w.reduce((a,b)=>a+b,0);
   return w.map(x=>x/s);
 }
 /* Update 10 release switch (set by the online layer: on at release time, and always for owners) */
@@ -106,14 +109,21 @@ const MNAMES = ["Classic","Wooden Wheel","Old Classic","Copper Coil","Lucky Clov
   "Diamond","Frostbite","Jungle Drum","Thunder Box","Volcano","Corrupted","Pixel Storm","Crystal Cave","Clockwork","Shadow Lantern",
   "Galaxy","Nebula Drift","Solar Flare","Comet Chaser","Black Ice","VOID","Abyss Engine","Dragon Hoard","Phantom Opera","Titan Forge",
   "Quantum Loop","Rainbow Rift","Hyperdrive","Celestial Choir","GODLIKE","Omega Core","Dimension Gate","Starforger","Time Breaker","UNKNOWN",
-  "Glitchwave","Eclipse Throne","Infinity Spiral","Multiverse","Paradox Prism","Reborn Altar","Ascension","Eternal Furnace","Oblivion","THE IMPOSSIBLE"];
+  "Glitchwave","Eclipse Throne","Infinity Spiral","Multiverse","Paradox Prism","Reborn Altar","Ascension","Eternal Furnace","Oblivion","THE IMPOSSIBLE",
+  // Update 10: machines #51-#100
+  "Beyond","Crimson Static","Error 404","Neon Abyss","Shattered Sky","Quantum Furnace","Echo Chamber","Starless Night","Prism Breaker","Void Walker",
+  "Sunforge","Hollow Crown","Data Storm","Frozen Time","Rift Engine","Lucky Lightning","Chaos Clock","Mirror World","Gravity Well","Phantom Core",
+  "Celestial Gate","Dragon's Eye","Infinity Forge","Cosmic Ocean","Glitch Throne","Aurora Engine","Black Sun","Dream Weaver","Nova Burst","Silent Storm",
+  "Titan's Heart","Echoes of EDE","Rainbow Abyss","Overclock","Heavenly Wheel","Shadow Monarch","Galaxy Brain","Ultra Instinct","Final Frontier","Reality Bender",
+  "Halo Engine","EDE!!!! Machine","Divine Spiral","Angel's Wheel","Eternity","Omniverse","The Creator","Holy Light","Absolute Zero","THE BEYOND"];
 const MLUCK = [1,1.5,2,2.5,3,4,5,6,7,8,10,12,14,17,20,25,30,35,40,45,50,60,70,80,90,100,125,150,175,200,250,300,350,400,500,600,700,800,900,1000,1250,1500,2000,2500,3000,4000,5000,6500,8000,10000];
+for(let i=1;i<=50;i++){ const x=12500*Math.pow(800,(i-1)/49), e=Math.pow(10,Math.floor(Math.log10(x))-1); MLUCK.push(Math.round(x/e)*e); }
 const ANIMS = ["reel","wheel","flip","pulse","glitch","orbit","drop","bounce"];
 const MACHINES = MNAMES.map((name,i)=>{
   const luck = MLUCK[i], d = tierDist(luck);
-  let ev = 0; for(let t=0;t<8;t++) ev += d[t]*TIERS[t].v;
+  let ev = 0; for(let t=0;t<(i>=50?TIERS.length:8);t++) ev += d[t]*TIERS[t].v;
   const price = i===0 ? 0 : niceRound(ev/PRICE_EDGE);   // Classic is free, but only drops Common to Epic
-  return {i, name, luck, price, maxTier: i===0 ? 3 : TIERS.length-1, unlock: i===0?0:niceRound(price*12), rebirth: i>=45? i-44 : 0,
+  return {i, name, luck, price, maxTier: i===0 ? 3 : TIERS.length-1, unlock: i===0?0:niceRound(price*12), rebirth: i>=95 ? i-89 : i>=50 ? 5 : i>=45 ? i-44 : 0,
     hue:(i*47+260)%360, hue2:(i*47+320)%360, anim:ANIMS[i%ANIMS.length], frame:["round","square","hex"][i%3]};
 });
 
@@ -224,8 +234,9 @@ function sellAll(s, filterFn){
   return gain;
 }
 function invValue(s){ let v=0; for(const k in s.inv) v+=ITEMS[+k].price*s.inv[k].q; return v; }
+const machineOpen = m => m<50 || FEATURES.newTiers;
 function unlockMachine(s,m){
-  const M=MACHINES[m];
+  const M=MACHINES[m]; if(!M||!machineOpen(m)) return {ok:false,reason:"soon"};
   if(s.unlocked.includes(m)) return {ok:false,reason:"already"};
   if(s.rebirths<M.rebirth) return {ok:false,reason:"rebirth"};
   if(s.money<M.unlock) return {ok:false,reason:"money"};
@@ -306,6 +317,7 @@ const ACH = [
   ["lucky","Lucky Player","Get an item rarer than 1 in 10,000 on one of the first 3 machines.",s=>!!s.ach_lucky,{free:30,title:"Lucky"}],
   ["m10","Machine Collector","Unlock 10 machines.",s=>s.unlocked.length>=10,{free:15}],
   ["m45","Machine Master","Unlock 45 machines.",s=>s.unlocked.length>=45,{free:60,title:"Machine Master"}],
+  ["m100","Machine Legend","Unlock all 100 machines.",s=>s.unlocked.length>=100,{free:1000,title:"Machine Legend"}],
   ["reb1","First Rebirth","Rebirth once.",s=>s.rebirths>=1,{free:20}],
   ["reb5","Five Lives","Rebirth 5 times.",s=>s.rebirths>=5,{free:100}],
   ["col25","Collector","Discover 25% of all items.",s=>collectionPct(s)>=.25,{free:20,title:"Collector"}],
@@ -422,6 +434,6 @@ return {TIERS,ITEMS,BY_TIER,MACHINES,ACH,DAILY,COLL_MILESTONES,PITY_SPINS,tierDi
   unlockMachine,emergencySpin,isBankrupt,rebirth,rebirthCost,dailyState,claimDaily,checkCollection,checkAch,collectionPct,collBonus,
   luckBonus,effLuck,boostMult,canAfford,fmt,oneIn,setRand,addItem,dayKey,REBIRTH_LUCK,baseOdds,WORLD,setWorld,applyCmd,unlockAll,
   escrowStart,escrowAdd,escrowRemove,escrowMoney,escrowReturn,escrowFinish,validOffer,offerValue,
-  FEATURES,setFeatures,maxRollTier,unlockCrafter,craft,craftable,CRAFTER_UNLOCK,CRAFT_COST,NEW_SHAPES};
+  FEATURES,setFeatures,maxRollTier,machineOpen,unlockCrafter,craft,craftable,CRAFTER_UNLOCK,CRAFT_COST,NEW_SHAPES};
 })();
 if (typeof module!=="undefined") module.exports=G;

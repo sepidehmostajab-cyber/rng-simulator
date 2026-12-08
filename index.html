@@ -75,6 +75,7 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
     <span class="pill" id="tbFree">10 free spins</span>
     <span class="money" id="tbMoney">$0</span>
     <button class="btn sm adminbtn" id="adminBtn" hidden>Admin Panel</button>
+    <button class="btn sm cobtn" id="coBtn" hidden>Co-Owner Panel</button>
     <button class="btn sm reportbtn" id="reportBtn" hidden>Report Tab <span class="rcount" id="rCount" hidden>0</span></button>
   </div>
   <nav id="nav"></nav>
@@ -637,6 +638,10 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
 <style>
 .otag{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:6px;font:700 11px/1.5 "Chakra Petch",sans-serif;letter-spacing:.08em;color:#160b29;background:linear-gradient(90deg,#ff5f6d,#ffc371,#5bff9c,#4fc3ff,#c86bff,#ff5f6d);background-size:300% 100%;animation:rbg 3s linear infinite;vertical-align:middle;white-space:nowrap}
 .adminbtn{background:linear-gradient(135deg,#d4141f,#8a0010);color:#ffd54a;border:2px solid #ffc53d;box-shadow:0 0 16px #ff3b4f88,0 0 6px #ffc53d88;font-family:"Chakra Petch",sans-serif;letter-spacing:.04em}
+.ctag{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:6px;font:700 11px/1.5 "Chakra Petch",sans-serif;letter-spacing:.08em;color:#04121a;background:linear-gradient(90deg,#7fe7ff,#3a7bff,#7fe7ff);background-size:200% 100%;animation:rbg 3s linear infinite;vertical-align:middle;white-space:nowrap}
+.cobtn{background:linear-gradient(135deg,#0d3a5a,#081a2e);color:#bff3ff;border:2px solid #7fe7ff;box-shadow:0 0 14px #7fe7ff66;font-family:"Chakra Petch",sans-serif;letter-spacing:.04em}
+.coreq{position:fixed;left:50%;top:90px;transform:translateX(-50%);z-index:75;width:min(94vw,460px);padding:16px;border-radius:18px;background:linear-gradient(180deg,#0d2a40,#081424);border:2px solid #7fe7ff;box-shadow:0 0 40px #7fe7ff88;animation:tin .3s}
+.coreq[hidden]{display:none}
 .reportbtn{background:linear-gradient(135deg,#3a0811,#1a0610);color:#ffb3bc;border:2px solid #ff4458;box-shadow:0 0 14px #ff445866;font-family:"Chakra Petch",sans-serif;letter-spacing:.04em}
 .rcount{display:inline-block;min-width:22px;padding:0 6px;margin-left:4px;border-radius:999px;background:#ff4458;color:#fff;font:700 13px/22px "Chakra Petch",sans-serif;text-align:center}
 .rcount[hidden]{display:none}
@@ -677,6 +682,8 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
 .block h1{font-size:clamp(28px,5vw,44px);margin-bottom:10px}
 </style>
 <div class="ovl" id="adminOvl" hidden><div class="apanel" id="adminBox"></div></div>
+<div class="ovl" id="coOvl" hidden><div class="apanel" id="coBox" style="border-color:#7fe7ff;background:linear-gradient(180deg,#0a2236,#060f1c)"></div></div>
+<div class="coreq" id="coReq" hidden></div>
 <div class="ovl" id="reportOvl" hidden><div class="apanel" id="reportBox" style="border-color:#ff4458"></div></div>
 <div class="block" id="block" hidden><div class="modal" style="width:min(100%,520px)"><h1 id="blockTitle"></h1><p id="blockMsg"></p><button class="btn acc" id="blockBtn" onclick="location.reload()">Reload</button></div></div>
 <canvas id="confetti"></canvas>
@@ -687,8 +694,8 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
 window.addEventListener("error",function(e){var m=document.getElementById("loadMsg"),l=document.getElementById("loading");if(m&&l&&!l.hidden){m.textContent="Error: "+(e.message||"a file didn't load")+". Try Ctrl+F5.";}});
 setTimeout(function(){var m=document.getElementById("loadMsg"),l=document.getElementById("loading");if(m&&l&&!l.hidden&&m.textContent==="Connecting…"){m.innerHTML="Still connecting… If this doesn't go away, press <b>Ctrl+F5</b>.";}},12000);
 </script>
-<script src="firebase-config.js?v=20"></script>
-<script src="logic.js?v=20"></script>
-<script type="module" src="app.js?v=20"></script>
+<script src="firebase-config.js?v=21"></script>
+<script src="logic.js?v=21"></script>
+<script type="module" src="app.js?v=21"></script>
 </body>
 </html>

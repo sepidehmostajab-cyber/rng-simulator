@@ -207,4 +207,12 @@ export async function announceMsg(nick, text){ await addDoc(collection(db, "anno
 export async function sendReport(target, r){ await setDoc(doc(db, "reports", uid + "_" + target), { ...r, from: uid, target, status: "open", at: serverTimestamp() }); }
 export function watchReports(cb){ return onSnapshot(query(collection(db, "reports"), orderBy("at", "desc"), limit(100)), s => cb(s.docs.map(d => norm(d.id, d.data({ serverTimestamps: "estimate" })))), () => cb([])); }
 export async function deleteReport(id){ await deleteDoc(doc(db, "reports", id)); }
+/* ---- co-owner requests (owners must accept) ---- */
+export async function sendRequest(r){ const ref = await addDoc(collection(db, "requests"), { ...r, from: uid, status: "pending", at: serverTimestamp() }); return ref.id; }
+export function watchRequests(cb){ return onSnapshot(query(collection(db, "requests"), orderBy("at", "desc"), limit(10)), s => cb(s.docs.map(d => norm(d.id, d.data({ serverTimestamps: "estimate" })))), () => {}); }
+export function watchRequest(id, cb){ return onSnapshot(doc(db, "requests", id), s => cb(s.exists() ? norm(s.id, s.data({ serverTimestamps: "estimate" })) : null), () => {}); }
+export async function answerRequest(id, status, byNick){
+  const ref = doc(db, "requests", id);
+  return runTransaction(db, async tx => { const s = await tx.get(ref); if (!s.exists() || s.data().status !== "pending") return false; tx.update(ref, { status, by: byNick }); return true; });
+}
 export const isMock = false;
