@@ -265,12 +265,18 @@ function doSpin(opts){
   if(spinning||revealOpen||BLOCKED||!$("rulesOvl").hidden) return;
   opts=opts||{};
   const now=Date.now();
-  const r = opts.emergency ? G.emergencySpin(S,now) : G.spin(S,now,{autoSell:autoOn});
+  let r = opts.emergency ? G.emergencySpin(S,now) : G.spin(S,now,{autoSell:autoOn});
+  // Turbo III to X: Auto Spin does several spins at once
+  let batch=1;
+  if(r.ok && autoOn && !opts.emergency){ const n=G.turboBatch(S);
+    for(let k=1;k<n;k++){ const r2=G.spin(S,now,{autoSell:true}); if(!r2.ok) break; batch++;
+      recent.unshift({...r2.item,sold:r2.autoSold}); maybeAnnounce(r2.item,G.machineDist(S.machine,G.effLuck(S,S.machine,now)));
+      if(r2.tier>r.tier||(r2.tier===r.tier&&r2.item.price>r.item.price)) r={...r2,guaranteed:r2.guaranteed||r.guaranteed}; } }
   if(!r.ok){ if(r.reason==="money"){ sfx("bad"); toast("Not enough money. Sell items or pick a cheaper machine."); stopAuto(); } updateSpinBtn(); return; }
   if(opts.emergency) renderSpin();
   const M=MACHINES[S.machine];
   spinning=true; $("stage").classList.add("spinning"); $("stage").classList.remove("landed"); updateSpinBtn();
-  const sp=Math.min((S.settings.autoSpeed??50)/100, S.turbo?2:1);
+  const sp=Math.min((S.settings.autoSpeed??50), G.maxSpeed(S))/100;
   const dur = S.settings.reduce ? 60 : autoOn ? Math.round(sp<=1 ? 700-630*sp : 70/sp) : 900;
   const iv=setInterval(()=>{ const f=POOL[Math.floor(Math.random()*POOL.length)]; slotShow(f,""); sfx("tick"); }, 70);
   renderTop();
@@ -278,16 +284,27 @@ function doSpin(opts){
     clearInterval(iv); spinning=false;
     const st=$("stage"); st.classList.remove("spinning"); st.classList.add("landed");
     const it=r.item, dist=G.machineDist(S.machine,G.effLuck(S,S.machine,now));
-    slotShow(it, `${TIERS[it.t].n} · ${oneIn(dist[it.t]*it.w)} · ${fmt(it.price)}${r.autoSold?" · auto-sold":""}${r.full?" (inventory full)":""}${r.usedFree?" · free spin":""}${r.guaranteed?" · PITY!":""}`);
+    slotShow(it, `${TIERS[it.t].n} · ${oneIn(dist[it.t]*it.w)} · ${fmt(it.price)}${r.autoSold?" · auto-sold":""}${r.full?" (inventory full)":""}${r.usedFree?" · free spin":""}${r.guaranteed?" · PITY!":""}${batch>1?" · best of "+batch+" spins":""}`);
     recent.unshift({...it,sold:r.autoSold}); recent=recent.slice(0,15); renderRecent();
     sfx("win",it.t);
     if(autoOn && it.t>=2 && (S.settings.antiStop || (S.settings.rarityPop && (S.settings.autoSpeed??50)>=70))) rarityPop(it.t);
     afterSpin(r,dist);
   }, dur);
 }
+let annLast=0, annBest=null, annT=0;
+function maybeAnnounce(it,dist){
+  if(it.t<4) return;
+  const p=dist[it.t]*it.w; if(it.t<6 && p>1/2000) return;    // only things that are rare on this machine
+  if(G.MACHINES[S.machine].luck>1e4 && p>1/1000) return;
+  const a={nick:S.nick, itemId:it.id, tier:it.t, odds:oneIn(p), machine:MACHINES[S.machine].name, value:it.price};
+  if(!annBest || a.tier>annBest.tier || (a.tier===annBest.tier && a.value>annBest.value)) annBest=a;
+  const send=()=>{ if(!annBest) return; const x=annBest; annBest=null; annLast=Date.now(); net.announce(x).catch(e=>console.warn(e)); };
+  const wait=20000-(Date.now()-annLast);
+  if(wait<=0) send(); else { clearTimeout(annT); annT=setTimeout(send,wait); }
+}
 function afterSpin(r,dist){
   const it=r.item;
-  if(it.t>=4) net.announce({nick:S.nick, itemId:it.id, tier:it.t, odds:oneIn(dist[it.t]*it.w), machine:MACHINES[S.machine].name, value:it.price}).catch(e=>console.warn(e));
+  maybeAnnounce(it,dist);
   if(it.t>=4) publishNow();
   const ach=G.checkAch(S); ach.forEach(a=>toast(`<b>Achievement: ${esc(a.name)}</b><br>${rwText(a.rw)}`));
   const cr=G.checkCollection(S); cr.forEach(i=>toast(`<b>Collection ${Math.round(COLL_MILESTONES[i][0]*100)}%!</b> Reward: ${COLL_MILESTONES[i][1]}`));
@@ -315,7 +332,7 @@ function continueAuto(){
   if(!G.canAfford(S,S.machine)){ stopAuto("Auto Spin stopped: out of money."); return; }
   setTimeout(()=>{ if(autoOn) doSpin(); }, S.settings.reduce?120:autoGap());
 }
-function autoGap(){ const sp=Math.min((S.settings.autoSpeed??50)/100, S.turbo?2:1); return Math.round(sp<=1 ? 400-360*sp : 40/sp); }
+function autoGap(){ const sp=Math.min((S.settings.autoSpeed??50), G.maxSpeed(S))/100; return Math.round(sp<=1 ? 400-360*sp : 40/sp); }
 function stopAuto(msg){ if(autoOn&&msg) toast(msg); autoOn=false; if(S) updateSpinBtn(); }
 $("spinBtn").addEventListener("click",()=>{ sfx("click"); doSpin(); });
 $("autoBtn").addEventListener("click",()=>{ sfx("click"); if(autoOn){ stopAuto(); return; } if(!G.canAfford(S,S.machine)){ toast("You can't afford this machine right now."); return;} autoOn=true; updateSpinBtn(); doSpin(); });
@@ -533,9 +550,15 @@ function applySettings(){
   document.documentElement.dataset.acc=S.settings.theme;
   document.body.classList.toggle("reduce",S.settings.reduce);
 }
-function renderSpeed(){ $("sSpeed").max=S.turbo?200:100; $("turboRow").hidden=!G.FEATURES.u11; $("turboBuy").hidden=!!S.turbo; $("turboOn").hidden=!S.turbo; $("turboBuy").textContent="Buy Turbo for "+fmt(G.TURBO_COST); $("turboBuy").disabled=S.money<G.TURBO_COST;
-  const v=Math.min(S.settings.autoSpeed??50,S.turbo?200:100); $("sSpeed").value=v; $("sSpeedVal").textContent=v+"%"; $("sPopRow").hidden=v<70; $("sPop").checked=!!S.settings.rarityPop; $("sAnti").checked=!!S.settings.antiStop; }
-$("turboBuy").addEventListener("click",()=>{ const r=G.buyTurbo(S); if(r.ok){ sfx("win",6); toast("<b>⚡ Turbo Auto Spin unlocked!</b> Speed now goes up to 200%."); save(); cloudSave(true); renderTop(); renderSpeed(); } else toast("You need "+fmt(G.TURBO_COST)+"."); });
+const ROMAN=["","I","II","III","IV","V","VI","VII","VIII","IX","X"];
+function turboInfo(lv){ return lv===0?"no Turbo":"Turbo "+ROMAN[lv]+" · "+(lv>=2?300:200)+"% speed"+(lv>=3?" · "+lv+" spins at once":""); }
+function renderSpeed(){ $("sSpeed").max=G.maxSpeed(S);
+  const lv=G.turboLv(S); $("turbo2Row").hidden=true; $("turboRow").hidden=!G.FEATURES.u11;
+  $("turboTxt").textContent=lv?"You have "+turboInfo(lv):"Buy Turbo to spin faster. 10 levels: Turbo I to Turbo X.";
+  $("turboOn").hidden=lv<10; $("turboBuy").hidden=lv>=10;
+  if(lv<10){ const c=G.TURBO_COSTS[lv]; $("turboBuy").textContent="Buy Turbo "+ROMAN[lv+1]+" · "+fmt(c); $("turboBuy").disabled=S.money<c; $("turboBuy").title=turboInfo(lv+1); }
+  const v=Math.min(S.settings.autoSpeed??50,G.maxSpeed(S)); $("sSpeed").value=v; $("sSpeedVal").textContent=v+"%"; $("sPopRow").hidden=v<70; $("sPop").checked=!!S.settings.rarityPop; $("sAnti").checked=!!S.settings.antiStop; }
+$("turboBuy").addEventListener("click",()=>{ const r=G.buyTurbo(S); if(r.ok){ sfx("win",Math.min(11,5+r.level)); toast("<b>⚡ Turbo "+ROMAN[r.level]+" unlocked!</b> "+turboInfo(r.level)); if(r.level>=2&&(S.settings.autoSpeed??50)<G.maxSpeed(S)) S.settings.autoSpeed=G.maxSpeed(S); save(); cloudSave(true); renderTop(); renderSpeed(); } else toast(r.reason==="max"?"You already have Turbo X!":"Not enough money."); });
 $("sAnti").addEventListener("change",e=>{
   if(!e.target.checked){ S.settings.antiStop=false; save(); toast("Anti-Stop is off. Auto Spin will stop and show big popups again."); return; }
   e.target.checked=false;
@@ -940,7 +963,8 @@ async function renderLB(){
   $("lbTabs").innerHTML=LB.map(([k,n])=>`<button data-lb="${k}" aria-pressed="${k===lbField}">${n}</button>`).join("");
   const def=LB.find(x=>x[0]===lbField); $("lbHead").textContent=def[1];
   renderFeed();
-  const rows=await net.leaderboard(lbField).catch(()=>null);
+  const rows0=await within(net.leaderboard(lbField),8000,null);
+  const rows=rows0?rows0.filter(p=>!isOwnerNick(p.nick)).slice(0,50):null;   // owners are hidden from leaderboards, so it stays fair
   if(lbField!==def[0]) return;
   $("lbBody").innerHTML=!rows?'<tr><td colspan="3" class="muted">Couldn\'t load the leaderboard.</td></tr>':rows.length?rows.map((p,i)=>`<tr class="${p.id===net.myUid()?"me":""}"><td>${i+1}</td><td><span class="on ${isOnline(p)?"yes":""}"></span><button class="nk" data-profile="${esc(p.id)}">${pName(p)}</button></td><td>${def[2](p)}</td></tr>`).join(""):'<tr><td colspan="3" class="muted">No players yet.</td></tr>';
 }
@@ -1563,7 +1587,8 @@ const U11_AT=Date.UTC(2026,11,9,8,50,0);   // 09:50 Stockholm time on Dec 9
 const u11Live=()=>!!net && net.serverNowSync()>=U11_AT;
 function liveVersion(){ return u11Live()?11:newLive()?10:reportsLive()?9:8; }
 const UPDATES=[
-  {v:11,date:"Dec 9, 2026",items:[["N","5 new rarities better than Holy: Cosmic, Infinity, Omega, GODLY and ABTINIUM"],["N","500 new machines (#101 to #600), from THE IMPOSSIBLE 2 up to THE ABTINIUM"],["N","Spin Pets tab: unlock for $1B, spin pets, equip 3 for extra luck and money"],["N","Global Chat tab"],["N","Custom profile picture and banner"],["N","Rebirths are better: x2 luck per rebirth, +25% sell money per rebirth, and you keep some machines"],["N","Turbo Auto Spin: 2x faster for $50M (Settings → Auto Spin)"],["N","Anti-Stop now works in the Crafter too"],["N","Pity is back! After 1,000 spins on a machine without its pity rarity, your next spin is guaranteed (for example EDE!!!! on THE BEYOND)"],["N","Trade cooldown: 1 minute between trades"],["R","Co-Owner Panel (edith is no longer co-owner)"]]},
+  {v:11,date:"Dec 9, 2026",items:[["N","5 new rarities better than Holy: Cosmic, Infinity, Omega, GODLY and ABTINIUM"],["N","500 new machines (#101 to #600), from THE IMPOSSIBLE 2 up to THE ABTINIUM"],["N","Spin Pets tab: unlock for $1B, spin pets, equip 3 for extra luck and money"],["N","Global Chat tab"],["N","Custom profile picture and banner"],["N","Rebirths are better: x2 luck per rebirth, +25% sell money per rebirth, and you keep some machines"],["N","Turbo I to Turbo X (Settings → Auto Spin): Turbo I = 200% speed, Turbo II = 300%, Turbo III to X = several spins at once (up to 10)"],["N","Global announcements are only sent for items that are rare on your machine (max 1 every 20 seconds), so the server doesn't get full"],["N","Anti-Stop now works in the Crafter too"],["N","Pity is back! After 150 spins on a machine without its pity rarity, your next spin is guaranteed (for example EDE!!!! on THE BEYOND)"],["N","Owners don't show up on the leaderboards anymore, so it's fair for everyone"],["N","Trade cooldown: 1 minute between trades"],["R","Co-Owner Panel (edith is no longer co-owner)"]]},
+  {v:10,label:"Update 10.1",date:"Dec 8, 2026",items:[["N","Owners are no longer shown on the leaderboards, so it's fair for everyone"]]},
   {v:10,date:"Dec 8, 2026",items:[["N","New rarity: EDE!!!! (better than Undiscovered)"],["N","New rarity: Holy (the best rarity in the game)"],["N","Crafter tab: unlock for $1B, then combine 2 items of the same rarity + $10M to get 1 item of the next rarity"],["N","12 new item shapes and 5 special items you can only get from the Crafter"],["N","50 new machines (#51 to #100), up to THE BEYOND with 10,000,000x luck"],["N","Co-Owner Panel for edith: global messages, and events or Server Luck when an owner says yes"],["N","Pick from 4 songs in Settings, including Abtin Is Cool On Rap 🎤"],["B","The big black-screen text for Impossible and Undiscovered was squeezed into a thin column"]]},
   {v:9,label:"Update 9.3",date:"Dec 8, 2026",items:[["B","The game got stuck on the loading screen when the server was busy or full"],["B","Some browsers kept using an old copy of a game file after an update"]]},
   {v:9,label:"Update 9.2",date:"Dec 8, 2026",items:[["N","THE FINAL FIVE is paused for now. It will come back later when it's ready!"]]},
@@ -1632,7 +1657,7 @@ setInterval(()=>{ if(!net||!S) return; checkDelay();
     document.querySelector("#loading .ring").hidden=true; return;
   }
   try{
-    net=await import(MOCK?"./net-mock.js?v=25":"./net-firebase.js?v=25");
+    net=await import(MOCK?"./net-mock.js?v=29":"./net-firebase.js?v=29");
     $("loadMsg").textContent="Signing in…";
     ME=await within(net.init(),15000,null);
     if(!ME) throw new Error("Firebase didn't answer. Check your internet and try again");

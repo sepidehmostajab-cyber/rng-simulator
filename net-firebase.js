@@ -102,7 +102,7 @@ export async function searchNick(prefix){
   return (await getDocs(q)).docs.map(d => norm(d.id, d.data()));
 }
 export async function leaderboard(field){
-  const q = query(collection(db, "users"), orderBy(field, "desc"), limit(50));
+  const q = query(collection(db, "users"), orderBy(field, "desc"), limit(55));
   return (await getDocs(q)).docs.map(d => norm(d.id, d.data()));
 }
 
