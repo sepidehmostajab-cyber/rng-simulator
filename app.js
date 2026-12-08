@@ -108,7 +108,8 @@ const TRACKS=[
   {n:"Neon Arcade", ms:300},
   {n:"Lucky Lo-Fi", ms:380, needs:true},
   {n:"Hype Spin", ms:150, needs:true},
-  {n:"Abtin Is Cool On Rap 🎤", mp3:"abtin-rap.mp3", needs:true}
+  {n:"Abtin Is Cool On Rap 🎤", mp3:"abtin-rap.mp3", needs:true},
+  {n:"Food ASMR (GONE WRONG) 🍔", mp3:"food-asmr.mp3"}
 ];
 const MEL=[262,330,392,523,392,330,294,349,440,587,440,349,247,311,370,494,370,311,262,330,392,659,523,392];
 const LOFI=[[220,262,330],[196,247,294],[175,220,262],[196,247,330]];
@@ -125,7 +126,7 @@ function kick(t,vol){ const o=AC.createOscillator(), g=AC.createGain(); o.freque
 function note(t,f,dur,type,vol){ const o=AC.createOscillator(), g=AC.createGain(); o.type=type; o.frequency.value=f; g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(vol,t+.02); g.gain.exponentialRampToValueAtTime(.0001,t+dur); o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t+dur+.05); }
 function musicTick(){
   const tr=trackNow();
-  if(TRACKS[tr].mp3){ syncRap(); return; } else if(rapAudio && !rapAudio.paused) rapAudio.pause();
+  if(TRACKS[tr].mp3){ syncRap(); return; } else stopMp3s();
   if(!musicOn()||!AC) return;
   const v=S.settings.music, t=AC.currentTime, st=musicStep++;
   if(tr===0){ const n=MEL[st%MEL.length]; note(t,n/2,.32,"triangle",.06*v); if(st%4===1) note(t,n/4,1,"sine",.08*v); }
@@ -136,17 +137,22 @@ function musicTick(){
     if(s%4===0) kick(t,.25*v); if(s%8===4) noise(t,.15,.09*v,1800); if(s%2===1) noise(t,.04,.04*v,8000);
     if(s%2===0) note(t,HYPE[(st>>1)%HYPE.length]*2,.14,"sawtooth",.04*v); if(s===0) note(t,[523,587,659,784][(st>>4)%4],.5,"square",.025*v); }
 }
+const mp3s={};
+function stopMp3s(except){ for(const k in mp3s) if(k!==except && !mp3s[k].paused) mp3s[k].pause(); }
 function syncRap(){
-  if(!rapAudio){ rapAudio=new Audio(TRACKS[3].mp3); rapAudio.loop=true; }
-  rapAudio.volume=Math.min(1,Math.max(0,(S?S.settings.music:0)));
-  if(musicOn()){ if(rapAudio.paused) rapAudio.play().catch(()=>{}); } else if(!rapAudio.paused) rapAudio.pause();
+  const src=TRACKS[trackNow()].mp3; if(!src) return stopMp3s();
+  stopMp3s(src);
+  if(!mp3s[src]){ mp3s[src]=new Audio(src+"?v=1"); mp3s[src].loop=true; }
+  const au=mp3s[src]; au.volume=Math.min(1,Math.max(0,(S?S.settings.music:0)));
+  if(musicOn()){ if(au.paused) au.play().catch(()=>{}); } else if(!au.paused) au.pause();
 }
+
 function startMusic(){
   ac(); const ms=TRACKS[trackNow()].ms||300;
   if(musicT && musicT.ms===ms) return;
   if(musicT) clearInterval(musicT.id);
   musicT={id:setInterval(musicTick,ms),ms};
-  if(TRACKS[trackNow()].mp3) syncRap();
+  syncRap();
 }
 document.addEventListener("pointerdown",()=>{ if(S) startMusic(); },{once:false});
 
@@ -1587,7 +1593,8 @@ const U11_AT=Date.UTC(2026,11,9,8,50,0);   // 09:50 Stockholm time on Dec 9
 const u11Live=()=>!!net && net.serverNowSync()>=U11_AT;
 function liveVersion(){ return u11Live()?11:newLive()?10:reportsLive()?9:8; }
 const UPDATES=[
-  {v:11,date:"Dec 9, 2026",items:[["N","5 new rarities better than Holy: Cosmic, Infinity, Omega, GODLY and ABTINIUM"],["N","500 new machines (#101 to #600), from THE IMPOSSIBLE 2 up to THE ABTINIUM"],["N","Spin Pets tab: unlock for $1B, spin pets, equip 3 for extra luck and money"],["N","Global Chat tab"],["N","Custom profile picture and banner"],["N","Rebirths are better: x2 luck per rebirth, +25% sell money per rebirth, and you keep some machines"],["N","Turbo I to Turbo X (Settings → Auto Spin): Turbo I = 200% speed, Turbo II = 300%, Turbo III to X = several spins at once (up to 10)"],["N","Global announcements are only sent for items that are rare on your machine (max 1 every 20 seconds), so the server doesn't get full"],["N","Anti-Stop now works in the Crafter too"],["N","Pity is back! After 150 spins on a machine without its pity rarity, your next spin is guaranteed (for example EDE!!!! on THE BEYOND)"],["N","Owners don't show up on the leaderboards anymore, so it's fair for everyone"],["N","Trade cooldown: 1 minute between trades"],["R","Co-Owner Panel (edith is no longer co-owner)"]]},
+  {v:11,date:"Dec 9, 2026",items:[["N","5 new rarities better than Holy: Cosmic, Infinity, Omega, GODLY and ABTINIUM"],["N","500 new machines (#101 to #600), from THE IMPOSSIBLE 2 up to THE ABTINIUM"],["N","Spin Pets tab: unlock for $1B, spin pets, equip 3 for extra luck and money"],["N","Global Chat tab"],["N","Custom profile picture and banner"],["N","Rebirths are better: x2 luck per rebirth, +25% sell money per rebirth, and you keep some machines"],["N","Turbo I to Turbo X (Settings → Auto Spin): Turbo I = 200% speed, Turbo II = 300%, Turbo III to X = several spins at once (up to 10)"],["N","Global announcements are only sent for items that are rare on your machine (max 1 every 20 seconds), so the server doesn't get full"],["N","Anti-Stop now works in the Crafter too"],["N","Pity is back! After 150 spins on a machine without its pity rarity, your next spin is guaranteed (for example EDE!!!! on THE BEYOND)"],["N","Trade cooldown: 1 minute between trades"],["R","Co-Owner Panel (edith is no longer co-owner)"]]},
+  {v:10,label:"Update 10.2",date:"Dec 8, 2026",items:[["N","New song in Settings: 5. Food ASMR (GONE WRONG) 🍔"]]},
   {v:10,label:"Update 10.1",date:"Dec 8, 2026",items:[["N","Owners are no longer shown on the leaderboards, so it's fair for everyone"]]},
   {v:10,date:"Dec 8, 2026",items:[["N","New rarity: EDE!!!! (better than Undiscovered)"],["N","New rarity: Holy (the best rarity in the game)"],["N","Crafter tab: unlock for $1B, then combine 2 items of the same rarity + $10M to get 1 item of the next rarity"],["N","12 new item shapes and 5 special items you can only get from the Crafter"],["N","50 new machines (#51 to #100), up to THE BEYOND with 10,000,000x luck"],["N","Co-Owner Panel for edith: global messages, and events or Server Luck when an owner says yes"],["N","Pick from 4 songs in Settings, including Abtin Is Cool On Rap 🎤"],["B","The big black-screen text for Impossible and Undiscovered was squeezed into a thin column"]]},
   {v:9,label:"Update 9.3",date:"Dec 8, 2026",items:[["B","The game got stuck on the loading screen when the server was busy or full"],["B","Some browsers kept using an old copy of a game file after an update"]]},
@@ -1657,7 +1664,7 @@ setInterval(()=>{ if(!net||!S) return; checkDelay();
     document.querySelector("#loading .ring").hidden=true; return;
   }
   try{
-    net=await import(MOCK?"./net-mock.js?v=29":"./net-firebase.js?v=29");
+    net=await import(MOCK?"./net-mock.js?v=30":"./net-firebase.js?v=30");
     $("loadMsg").textContent="Signing in…";
     ME=await within(net.init(),15000,null);
     if(!ME) throw new Error("Firebase didn't answer. Check your internet and try again");
