@@ -7,6 +7,9 @@ import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, addDoc, collec
   onSnapshot, getDocs, runTransaction, serverTimestamp, Timestamp, getCountFromServer }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
+import { getDatabase, ref as rref, push as rpush, set as rset, update as rupdate, remove as rremove, get as rget, onValue as ronValue,
+  query as rquery, limitToLast as rlimitToLast, limitToFirst as rlimitToFirst, orderByChild as rorderByChild, endAt as rendAt, serverTimestamp as rnow }
+  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 const app = initializeApp(window.FIREBASE_CONFIG);
 const auth = getAuth(app);
 const db = getFirestore(app);
@@ -215,4 +218,22 @@ export async function answerRequest(id, status, byNick){
   const ref = doc(db, "requests", id);
   return runTransaction(db, async tx => { const s = await tx.get(ref); if (!s.exists() || s.data().status !== "pending") return false; tx.update(ref, { status, by: byNick }); return true; });
 }
+/* ---- Realtime Database: global chat + profile pictures (no daily write limit) ---- */
+const RT = window.FIREBASE_CONFIG.databaseURL && !String(window.FIREBASE_CONFIG.databaseURL).includes("PASTE") ? getDatabase(app) : null;
+export const rtdbOk = () => !!RT;
+export function watchChat(cb){
+  if (!RT) { cb(null); return () => {}; }
+  return ronValue(rquery(rref(RT, "chat"), rlimitToLast(50)), s => { const out = []; s.forEach(c => { out.push({ id: c.key, ...c.val() }); }); cb(out); }, () => cb(null));
+}
+export async function sendChat(nick, text){
+  const key = rpush(rref(RT, "chat")).key;
+  await rupdate(rref(RT), { ["chat/" + key]: { uid, nick, text, ts: rnow() }, ["chatLast/" + uid]: rnow() });
+}
+export async function pruneChat(){
+  if (!RT) return;
+  const s = await rget(rquery(rref(RT, "chat"), rorderByChild("ts"), rendAt(Date.now() - 3600000), rlimitToFirst(40)));
+  const jobs = []; s.forEach(c => { jobs.push(rremove(rref(RT, "chat/" + c.key)).catch(() => {})); }); await Promise.all(jobs);
+}
+export async function getPics(id){ if (!RT) return {}; const s = await rget(rref(RT, "pics/" + id)); return s.exists() ? s.val() : {}; }
+export async function setPic(kind, dataUrl){ if (!RT) throw new Error("no-rtdb"); if (dataUrl) await rset(rref(RT, "pics/" + uid + "/" + kind), dataUrl); else await rremove(rref(RT, "pics/" + uid + "/" + kind)); }
 export const isMock = false;

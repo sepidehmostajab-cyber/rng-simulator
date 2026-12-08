@@ -77,3 +77,12 @@ Whoever owns the nickname **AbtinOwner**, **AbtinOwner_2** or **AbtinOwner_3** i
 - a red and gold **Admin Panel** button at the top
 
 **Important:** when you update the game, also paste the new `firestore.rules` into Firebase (Firestore → Rules → Publish). Without the new rules, the admin powers that affect other players won't work.
+
+---
+
+## Realtime Database (Chat and profile pictures)
+
+1. Firebase → **Databases & Storage → Realtime Database → Create database**.
+2. Location: **Belgium (europe-west1)**. Choose **Start in locked mode** → **Enable**.
+3. Open the **Rules** tab, delete everything, paste the whole `database.rules.json` file, click **Publish**.
+4. On the **Data** tab, look at the link at the top. It must match `databaseURL` in `firebase-config.js`. If it's different, copy your link into that file.

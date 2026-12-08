@@ -1,0 +1,36 @@
+{
+  "rules": {
+    "chat": {
+      ".read": "auth != null",
+      ".indexOn": [
+        "ts"
+      ],
+      "$id": {
+        ".write": "auth != null && ((!data.exists() && newData.child('uid').val() === auth.uid) || (!newData.exists() && data.child('ts').val() < now - 3600000))",
+        ".validate": "newData.hasChildren(['uid','nick','text','ts']) && newData.child('text').isString() && newData.child('text').val().length >= 1 && newData.child('text').val().length <= 150 && newData.child('nick').isString() && newData.child('nick').val().length <= 16 && newData.child('ts').val() === now && (!root.child('chatLast/' + auth.uid).exists() || root.child('chatLast/' + auth.uid).val() <= now - 4000)"
+      }
+    },
+    "chatLast": {
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.val() === now"
+      }
+    },
+    "pics": {
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.uid === $uid",
+        "pfp": {
+          ".validate": "newData.isString() && newData.val().beginsWith('data:image/jpeg;base64,') && newData.val().length < 40000"
+        },
+        "banner": {
+          ".validate": "newData.isString() && newData.val().beginsWith('data:image/jpeg;base64,') && newData.val().length < 150000"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    }
+  }
+}

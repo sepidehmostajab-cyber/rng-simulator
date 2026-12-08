@@ -41,7 +41,12 @@ button{cursor:pointer}
 .pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:var(--panel2);border:1px solid var(--line);font-weight:800;font-size:14px;white-space:nowrap}
 input[type=text],input[type=search],select,textarea{background:#0d0719;border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:16px;min-height:44px;color:var(--ink)}
 textarea{width:100%;font:13px/1.4 ui-monospace,monospace;min-height:90px}
-.t0{--tc:#b7bccf}.t1{--tc:#4ade80}.t2{--tc:#38bdf8}.t3{--tc:#b65cff}.t4{--tc:#ffc53d}.t5{--tc:#ff3b4f}.t6{--tc:#fff3a8}.t7{--tc:#ff7ad9}.t8{--tc:#ff00c8}.t9{--tc:#18ffd1}.t10{--tc:#ff1f3d}.t11{--tc:#ffe9a6}
+.t0{--tc:#b7bccf}.t1{--tc:#4ade80}.t2{--tc:#38bdf8}.t3{--tc:#b65cff}.t4{--tc:#ffc53d}.t5{--tc:#ff3b4f}.t6{--tc:#fff3a8}.t7{--tc:#ff7ad9}.t8{--tc:#ff00c8}.t9{--tc:#18ffd1}.t10{--tc:#ff1f3d}.t11{--tc:#ffe9a6}.t12{--tc:#5b8cff}.t13{--tc:#c86bff}.t14{--tc:#d9e2ec}.t15{--tc:#ff9f1c}.t16{--tc:#00ffa3}
+.t12 .tname,.tname.t12{color:#8fb0ff;text-shadow:0 0 10px #5b8cff,0 0 2px #fff}
+.t13 .tname,.tname.t13{background:linear-gradient(90deg,#c86bff,#000,#c86bff,#ff4fd8);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:rb 2.5s linear infinite;text-shadow:none}
+.t14 .tname,.tname.t14{background:linear-gradient(90deg,#8a96a3,#fff,#8a96a3);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:rb 2s linear infinite}
+.t15 .tname,.tname.t15{color:#ffb347;text-shadow:0 0 8px #ff4d1c,0 0 18px #ff9f1c}
+.t16 .tname,.tname.t16{background:linear-gradient(90deg,#00ffa3,#ffd54a,#00ffa3,#fff);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:rb 2s linear infinite;filter:drop-shadow(0 0 6px #00ffa3)}
 .t10 .tname,.tname.t10{color:#ff1f3d;text-shadow:2px 0 #000,-2px 0 #ff1f3d80;animation:glt 1.2s steps(2) infinite}
 @keyframes glt{0%,90%{transform:none}92%{transform:translate(2px,-1px) skewX(-8deg)}96%{transform:translate(-2px,1px)}}
 .t11 .tname,.tname.t11{color:#fff8e0;text-shadow:0 0 8px #ffd54a,0 0 16px #ffd54a}
@@ -62,7 +67,7 @@ textarea{width:100%;font:13px/1.4 ui-monospace,monospace;min-height:90px}
 .money{font-family:"Chakra Petch",sans-serif;font-size:22px;color:#5bff9c;text-shadow:0 0 14px #2bd96b88;white-space:nowrap}
 nav{display:flex;flex-wrap:wrap;gap:4px 2px;padding:0 0 10px}
 @media(max-width:700px){nav{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;-webkit-mask-image:linear-gradient(90deg,#000 85%,transparent)}}
-nav button{flex:none;border:1px solid transparent;background:none;border-radius:10px;padding:8px 6px;font-size:14px;font-weight:800;color:var(--soft);min-height:40px}
+nav button{flex:none;border:1px solid transparent;background:none;border-radius:10px;padding:7px 6px;font-size:13.5px;font-weight:800;color:var(--soft);min-height:40px}
 nav button[aria-current=true]{color:#fff;background:var(--panel2);border-color:var(--line);box-shadow:inset 0 -2px 0 var(--acc)}
 nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--acc2);margin-left:6px;vertical-align:middle;box-shadow:0 0 8px var(--acc2)}
 </style>
@@ -217,7 +222,9 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
 </style>
 <section id="v-machines" class="view" hidden>
   <h1 style="font-size:clamp(28px,4vw,40px)">50 Spin Machines</h1>
-  <p class="muted" style="margin:6px 0 16px">Unlock a machine once, then spin it as much as you want. Higher machines cost more per spin but have much better luck. Classic is always free, but only drops Common to Epic. Free spins work on the other machines you've unlocked.</p>
+  <p class="muted" style="margin:6px 0 16px">Unlock a machine once, then spin it as much as you want. There are up to 600 machines, 50 per page. Higher machines cost more per spin but have much better luck. Classic is always free, but only drops Common to Epic. Free spins work on the other machines you've unlocked.</p>
+  <div class="toolbar"><input type="search" id="mSearch" placeholder="Search machines (name or number)" aria-label="Search machines"><label class="chk" style="display:inline-flex"><label><input type="checkbox" id="mMine"> Only unlocked</label></label></div>
+  <div class="toolbar" id="mPager" style="margin-top:0"></div>
   <div class="mgrid" id="mgrid"></div>
 </section>
 
@@ -332,6 +339,13 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
 <style>
 .prof{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:16px}
 @media(max-width:760px){.prof{grid-template-columns:minmax(0,1fr)}}
+.pbanner{height:90px;margin:-18px -18px 0;border-radius:20px 20px 0 0;background:linear-gradient(135deg,var(--acc),var(--acc2));background-size:cover;background-position:center;opacity:.55}
+.pbanner.has{opacity:1}
+.pav{margin-top:-50px}
+.pav img{border:4px solid var(--panel);box-shadow:0 0 30px color-mix(in srgb,var(--acc) 50%,transparent)}
+.mbanner{height:110px;margin:-24px -24px 0;border-radius:22px 22px 0 0;background-size:cover;background-position:center;margin-bottom:-40px}
+.drop{display:block;padding:12px;border:2px dashed var(--line);border-radius:12px;text-align:center;cursor:pointer;font-weight:700;margin-bottom:6px}
+.drop:hover,.drop.over{border-color:var(--acc);background:#1a0f30}
 .pav svg{width:120px;height:120px;border-radius:50%;box-shadow:0 0 30px color-mix(in srgb,var(--acc) 50%,transparent)}
 .avs{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .avs button{padding:0;border:2px solid transparent;border-radius:50%;background:none;width:48px;height:48px}
@@ -344,6 +358,7 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
 <section id="v-profile" class="view" hidden>
   <div class="prof">
     <div class="panel" style="text-align:center">
+      <div class="pbanner" id="pBanner"></div>
       <div class="pav" id="pAv"></div>
       <h2 id="pNick" style="margin-top:12px;font-size:28px"></h2>
       <div class="muted" id="pTitle"></div>
@@ -351,6 +366,13 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
       <select id="pTitleSel" style="width:100%"></select>
       <div class="muted" style="margin-top:14px;font-size:14px">Avatar</div>
       <div class="avs" id="pAvs" style="justify-content:center"></div>
+      <div id="picTools" hidden style="margin-top:14px;text-align:left">
+        <div class="muted" style="font-size:14px;margin-bottom:6px">Custom pictures (click or drop a file)</div>
+        <label class="drop" id="pfpDrop">🖼️ Profile picture<input type="file" id="pfpFile" accept="image/*" hidden></label>
+        <label class="drop" id="bannerDrop">🏞️ Banner<input type="file" id="bannerFile" accept="image/*" hidden></label>
+        <button class="btn sm" id="picReset" style="margin-top:6px">Remove my pictures</button>
+        <p class="muted" id="picMsg" style="font-size:13px;min-height:1.4em;margin:6px 0 0">No rude or personal pictures. Owners can remove them.</p>
+      </div>
     </div>
     <div class="panel"><h3 style="margin-bottom:12px">Stats</h3><div class="kv" id="pStats"></div></div>
   </div>
@@ -379,6 +401,46 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
 <section id="v-crafter" class="view" hidden>
   <h1 style="font-size:clamp(28px,4vw,40px);margin-bottom:14px">⚒️ Crafter</h1>
   <div id="crafterBody"></div>
+</section>
+
+<!-- PETS -->
+<style>
+.petstage{min-height:190px;display:grid;place-items:center;border-radius:18px;background:radial-gradient(circle,#1f1240,#0d0719);border:1px solid var(--line)}
+.petgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));gap:10px}
+.pet{border-radius:16px;padding:10px;text-align:center;background:#0d0719;border:1px solid color-mix(in srgb,var(--tc) 55%,transparent);box-shadow:0 0 14px color-mix(in srgb,var(--tc) 25%,transparent);display:flex;flex-direction:column;gap:4px;align-items:center}
+.pet .pic{font-size:46px;line-height:1.1;filter:drop-shadow(0 0 10px var(--tc))}
+.pet .pn{font-weight:800}
+.pet .pb{font-size:13px;font-weight:700}
+.pet .pa{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+</style>
+<section id="v-pets" class="view" hidden>
+  <h1 style="font-size:clamp(28px,4vw,40px);margin-bottom:14px">🐾 Spin Pets</h1>
+  <div id="petsBody"></div>
+</section>
+
+<!-- CHAT -->
+<style>
+.chatbox{display:flex;flex-direction:column;height:min(70vh,640px);border-radius:20px;border:1px solid var(--line);background:linear-gradient(180deg,var(--panel),var(--bg2));overflow:hidden}
+.clist{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
+.cmsg{display:flex;gap:10px;align-items:flex-start}
+.cmsg svg,.cmsg img{border-radius:50%;flex:none}
+.cb{min-width:0;flex:1;background:#0d0719;border:1px solid var(--line);border-radius:4px 14px 14px 14px;padding:7px 11px}
+.cmsg.me .cb{border-color:var(--acc)}
+.ch{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px}
+.ch .nk{background:none;border:0;padding:0;font-weight:800;color:inherit;cursor:pointer;font-size:14px}
+.ch .nk:hover{text-decoration:underline}
+.cact{margin-left:auto;display:flex;gap:2px}
+.cbtn{background:none;border:0;color:var(--soft);font-size:14px;min-width:30px;min-height:30px;border-radius:8px}
+.cbtn:hover{background:var(--panel2);color:#fff}
+.ct{overflow-wrap:anywhere;font-size:15px;margin-top:2px}
+.cin{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line);background:#0d0719}
+.cin input{flex:1}
+</style>
+<section id="v-chat" class="view" hidden>
+  <h1 style="font-size:clamp(28px,4vw,40px);margin-bottom:6px">💬 Global Chat</h1>
+  <p class="muted" id="chatNote" style="margin:0 0 12px"></p>
+  <div class="chatbox"><div class="clist" id="chatList"></div>
+    <div class="cin"><input type="text" id="chatIn" maxlength="150" placeholder="Type a message (max 150)" aria-label="Chat message" autocomplete="off"><button class="btn acc" id="chatSend">Send</button></div></div>
 </section>
 
 <!-- TRADE -->
@@ -531,6 +593,7 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
     </div>
     <div class="panel"><h3>Auto Spin</h3>
       <div class="set"><label for="sSpeed">Auto Spin speed <b id="sSpeedVal">50%</b></label><input type="range" id="sSpeed" min="0" max="100" step="5"></div>
+      <div class="set" id="turboRow" hidden><label>⚡ <b>Turbo Auto Spin</b><span class="muted" style="display:block;font-size:13px">Lets the speed slider go up to 200% (2x faster)</span></label><button class="btn sm acc" id="turboBuy">Buy Turbo</button><span id="turboOn" class="pill" hidden>✓ Owned</span></div>
       <div class="set"><label for="sAnti"><b>Anti-Stop</b><span class="muted" style="display:block;font-size:13px">Auto Spin never stops and no big popups for Legendary or better</span></label><input type="checkbox" class="switch" id="sAnti"></div>
       <div id="sPopRow" hidden>
         <div class="set" style="border-bottom:0"><label for="sPop"><b style="color:var(--acc2)">Unlocked!</b> Say what rarity you got</label><input type="checkbox" class="switch" id="sPop"></div>
@@ -671,6 +734,11 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
 .reveal.t11 .card{background:radial-gradient(circle at 50% 20%,#fffbe8,#ffe9a6 45%,#7a5a10);color:#3a2a00;border-color:#fff;box-shadow:0 0 90px #ffd54a,0 0 160px #fff}
 .reveal.t11 .card .muted{color:#6a5200}
 .blackout>div{width:min(100%,900px)}
+.blackout.b12{background:radial-gradient(circle,#0b1a4a,#000)}.blackout.b12 .msg{color:#8fb0ff}
+.blackout.b13{background:conic-gradient(from 0deg,#1a0030,#000,#2a0050,#000,#1a0030)}.blackout.b13 .msg{color:#e0b3ff}
+.blackout.b14{background:radial-gradient(circle,#2a2f36,#000)}.blackout.b14 .msg{color:#fff}
+.blackout.b15{background:radial-gradient(circle,#5a1a00,#120400)}.blackout.b15 .msg{color:#ffb347}
+.blackout.b16{background:radial-gradient(circle,#003a26,#000)}.blackout.b16 .msg{color:#00ffa3;text-shadow:0 0 20px #ffd54a}
 .blackout.holy{background:radial-gradient(circle,#fffdf2,#ffe9a6 60%,#c9a227)}
 .blackout.holy .msg{color:#6a4b00;text-shadow:0 0 20px #fff}
 .blackout.ede .msg{color:#ff1f3d;animation:glitch .2s steps(2) infinite}
@@ -701,8 +769,8 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
 window.addEventListener("error",function(e){var m=document.getElementById("loadMsg"),l=document.getElementById("loading");if(m&&l&&!l.hidden){m.textContent="Error: "+(e.message||"a file didn't load")+". Try Ctrl+F5.";}});
 setTimeout(function(){var m=document.getElementById("loadMsg"),l=document.getElementById("loading");if(m&&l&&!l.hidden&&m.textContent==="Connecting…"){m.innerHTML="Still connecting… If this doesn't go away, press <b>Ctrl+F5</b>.";}},12000);
 </script>
-<script src="firebase-config.js?v=23"></script>
-<script src="logic.js?v=23"></script>
-<script type="module" src="app.js?v=23"></script>
+<script src="firebase-config.js?v=24"></script>
+<script src="logic.js?v=24"></script>
+<script type="module" src="app.js?v=24"></script>
 </body>
 </html>

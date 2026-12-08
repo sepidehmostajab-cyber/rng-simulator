@@ -13,7 +13,12 @@ const TIERS = [
   {k:"impossible", n:"Impossible",   p:1e-10, a:1.2, v:1e10,  c:"#ff00c8"},
   {k:"undiscovered",n:"Undiscovered",p:1e-13, a:1.2, v:1e12,  c:"#18ffd1"},
   {k:"ede",        n:"EDE!!!!",      p:1e-15, a:1.2, v:1e14,  c:"#ff1f3d"},
-  {k:"holy",       n:"Holy",         p:1e-17, a:1.2, v:1e16,  c:"#ffe9a6"}
+  {k:"holy",       n:"Holy",         p:1e-17, a:1.2, v:1e16,  c:"#ffe9a6"},
+  {k:"cosmic",     n:"Cosmic",       p:1e-19, a:1.2, v:1e18,  c:"#5b8cff"},
+  {k:"infinity",   n:"Infinity",     p:1e-21, a:1.2, v:1e20,  c:"#c86bff"},
+  {k:"omega",      n:"Omega",        p:1e-23, a:1.2, v:1e22,  c:"#d9e2ec"},
+  {k:"godly",      n:"GODLY",        p:1e-25, a:1.2, v:1e24,  c:"#ff9f1c"},
+  {k:"abtinium",   n:"ABTINIUM",     p:1e-27, a:1.2, v:1e26,  c:"#00ffa3"}
 ];
 const PRICE_EDGE = 1.2;          // on average a spin pays back 1.2x its price (jackpot tiers not counted)
 const PITY_SPINS = 150;
@@ -80,6 +85,18 @@ const OLD_TIER_COUNT = 10;   // tiers 0-9 keep their items and ids forever
   // a few new-shape items for the crafter (Mythical to Undiscovered), so the new shapes show up more
   [["Crafted Mushroom Crown",5,"mushroom",120],["Forged Star Shield",6,"shield",200],["Crafter's Golden Key",7,"key",48],["Anvil-Born Planet",8,"planet",280],["Ever-Frost Snowflake",9,"snowflake",190]]
     .forEach(([nm,t,shape,hue])=>ITEMS.push({id:ITEMS.length,t,name:nm,shape,hue,desc:"Can only be made in the Crafter.",w:0,price:Math.round(TIERS[t].v*2),ex:true,craft:true}));
+  // Update 11: Cosmic, Infinity, Omega, GODLY, ABTINIUM
+  const NEW2=[
+    [12,[["Star Whale Pearl","orb",225,"It sings to galaxies."],["Nebula Crown","crown",240,"Made of pure stardust."],["Comet Shard","shard",210,"Still burning from space."],["Black Hole Marble","planet",250,"Don't look inside."]]],
+    [13,[["Infinity Loop","ring",285,"It never ends."],["Endless Hourglass","potion",300,"Time keeps going."],["Infinite Feather","feather",275,"Lighter than nothing."],["Forever Gem","gem",290,"Shines forever."]]],
+    [14,[["Omega Blade","sword",210,"The final weapon."],["Chrome Skull","skull",200,"Cold, shiny and smart."],["Omega Shield","shield",205,"Blocks everything."],["Silver Singularity","orb",190,"Heavier than a sun."]]],
+    [15,[["GODLY Trophy","trophy",35,"Only for gods."],["Sun Flame","flame",25,"Hotter than the sun."],["GODLY Crown","crown",40,"Rules everything."],["Thunder Key","key",45,"Opens the sky."]]],
+    [16,[["ABTINIUM Core","cube",155,"The rarest thing in the universe."],["Abtin's Crown","crown",160,"Cool on rap, cool on spins."],["ABTINIUM Star","star",150,"It glows green and gold."]]]
+  ];
+  for(const [t,list] of NEW2){
+    const fs=[0.8,1.2,1.0,0.9].slice(0,list.length), Z=fs.reduce((a,f)=>a+1/f,0), c=Z/fs.length;
+    list.forEach(([nm,shape,hue,desc],i)=>ITEMS.push({id:ITEMS.length,t,name:nm,shape,hue,desc,w:(1/fs[i])/Z,price:Math.round(TIERS[t].v*fs[i]*c),ex:false,v2:true}));
+  }
 })();
 const BY_TIER = TIERS.map((_,t)=>ITEMS.filter(i=>i.t===t && !i.ex));
 const DAILY_EX = ["Weekly Star","Calendar Crown","Sunday Sun","Loyal Heart"].map(n=>ITEMS.find(i=>i.name===n).id);
@@ -87,16 +104,18 @@ const CREST = [1,2,3,4,5].map(k=>ITEMS.find(i=>i.name==="Rebirth Crest "+["I","I
 
 /* ---------- odds ---------- */
 // Above 10,000x luck (machines #51-#100), the top rarities get an extra boost so EDE!!!! and Holy become reachable.
-const HIGH_BOOST = [4.2,4.9,4.9,4.9];   // for Impossible, Undiscovered, EDE!!!!, Holy
+const HIGH_BOOST = [4.2,4.9,4.9,4.9,4.9,4.9,4.9,4.9,4.9];   // Impossible and up, above 10,000x luck
+// Above 10,000,000x luck (machines #101-#600) a second boost makes the newest rarities reachable.
+const HIGH_BOOST2 = [2.3,2.35,2.45,2.7,2.9,3.1,3.3,3.5,3.7];
 function tierDist(luck){
-  const k = Math.min(1000, Math.max(1, luck/1e4));
-  const w = TIERS.map((t,i)=>t.p*Math.pow(luck,t.a)*(i>=8 && k>1 ? Math.pow(k,HIGH_BOOST[i-8]) : 1)), s = w.reduce((a,b)=>a+b,0);
+  const k = Math.min(1000, Math.max(1, luck/1e4)), k2 = Math.min(1e5, Math.max(1, luck/1e7));
+  const w = TIERS.map((t,i)=>t.p*Math.pow(luck,t.a)*(i>=8 && k>1 ? Math.pow(k,HIGH_BOOST[i-8]) : 1)*(i>=8 && k2>1 ? Math.pow(k2,HIGH_BOOST2[i-8]) : 1)), s = w.reduce((a,b)=>a+b,0);
   return w.map(x=>x/s);
 }
 /* Update 10 release switch (set by the online layer: on at release time, and always for owners) */
-const FEATURES = {newTiers:true};
+const FEATURES = {newTiers:true, u11:true};
 function setFeatures(f){ Object.assign(FEATURES,f); }
-const maxRollTier = ()=> FEATURES.newTiers ? TIERS.length-1 : 9;
+const maxRollTier = ()=> FEATURES.u11 ? TIERS.length-1 : FEATURES.newTiers ? 11 : 9;
 function machineDist(m, luck){
   const d = tierDist(luck), max = Math.min(MACHINES[m].maxTier, maxRollTier());
   let s = 0; for(let t=0;t<=max;t++) s += d[t];
@@ -118,12 +137,18 @@ const MNAMES = ["Classic","Wooden Wheel","Old Classic","Copper Coil","Lucky Clov
   "Halo Engine","EDE!!!! Machine","Divine Spiral","Angel's Wheel","Eternity","Omniverse","The Creator","Holy Light","Absolute Zero","THE BEYOND"];
 const MLUCK = [1,1.5,2,2.5,3,4,5,6,7,8,10,12,14,17,20,25,30,35,40,45,50,60,70,80,90,100,125,150,175,200,250,300,350,400,500,600,700,800,900,1000,1250,1500,2000,2500,3000,4000,5000,6500,8000,10000];
 for(let i=1;i<=50;i++){ const x=12500*Math.pow(800,(i-1)/49), e=Math.pow(10,Math.floor(Math.log10(x))-1); MLUCK.push(Math.round(x/e)*e); }
+// Update 11: machines #101-#600 (12,000,000x up to 1,000,000,000,000x luck)
+const NAMES2 = ["THE IMPOSSIBLE"].concat(MNAMES.slice(50,99));
+for(let k=0;k<500;k++){
+  MNAMES.push(k===499 ? "THE ABTINIUM" : NAMES2[k%50]+" "+(2+Math.floor(k/50)));
+  const x=1.2e7*Math.pow(1e12/1.2e7,k/499), e=Math.pow(10,Math.floor(Math.log10(x))-1); MLUCK.push(Math.round(x/e)*e);
+}
 const ANIMS = ["reel","wheel","flip","pulse","glitch","orbit","drop","bounce"];
 const MACHINES = MNAMES.map((name,i)=>{
   const luck = MLUCK[i], d = tierDist(luck);
-  let ev = 0; for(let t=0;t<(i>=50?TIERS.length:8);t++) ev += d[t]*TIERS[t].v;
+  let ev = 0; for(let t=0;t<(i>=100?TIERS.length:i>=50?12:8);t++) ev += d[t]*TIERS[t].v;
   const price = i===0 ? 0 : niceRound(ev/PRICE_EDGE);   // Classic is free, but only drops Common to Epic
-  return {i, name, luck, price, maxTier: i===0 ? 3 : TIERS.length-1, unlock: i===0?0:niceRound(price*12), rebirth: i>=95 ? i-89 : i>=50 ? 5 : i>=45 ? i-44 : 0,
+  return {i, name, luck, price, maxTier: i===0 ? 3 : TIERS.length-1, unlock: i===0?0:niceRound(price*12), rebirth: i>=100 ? 10+Math.floor((i-100)/20) : i>=95 ? i-89 : i>=50 ? 5 : i>=45 ? i-44 : 0,
     hue:(i*47+260)%360, hue2:(i*47+320)%360, anim:ANIMS[i%ANIMS.length], frame:["round","square","hex"][i%3]};
 });
 
@@ -171,7 +196,9 @@ function boostMult(s,now){ return s.boost && s.boost.until>now ? s.boost.mult : 
 const WORLD = {luck:1, free:false, money:1, secret:0};
 function setWorld(w){ WORLD.luck=w.luck||1; WORLD.free=!!w.free; WORLD.money=w.money||1; WORLD.secret=w.secret||0; }
 function fx(s){ return s.adminFx||{}; }
-function luckBonus(s,now){ return (1+REBIRTH_LUCK*s.rebirths)*(1+collBonus(s))*boostMult(s,now)*WORLD.luck*(fx(s).luck||1); }
+const rbLuck = ()=> FEATURES.u11 ? 1.0 : REBIRTH_LUCK;          // Update 11: +100% luck per rebirth (was +50%)
+const rbMoney = s=> FEATURES.u11 ? 1+0.25*s.rebirths : 1;         // Update 11: +25% sell money per rebirth
+function luckBonus(s,now){ return (1+rbLuck()*s.rebirths)*(1+collBonus(s))*boostMult(s,now)*WORLD.luck*(fx(s).luck||1)*petLuck(s); }
 function effLuck(s,m,now){ return MACHINES[m].luck*luckBonus(s,now); }
 function capacity(s){ return BASE_CAPACITY + CAP_PER_REBIRTH*s.rebirths; }
 function invCount(s){ let n=0; for(const k in s.inv) n+=s.inv[k].q; return n; }
@@ -223,7 +250,7 @@ function spin(s, now, opts){
 function sell(s,id,qty){
   const k=String(id), e=s.inv[k]; if(!e || e.lock) return 0;
   qty=Math.min(qty,e.q); if(qty<=0) return 0;
-  const gain=Math.round(ITEMS[id].price*qty*WORLD.money);
+  const gain=Math.round(ITEMS[id].price*qty*WORLD.money*rbMoney(s)*petMoney(s));
   e.q-=qty; if(e.q<=0) delete s.inv[k];
   s.money+=gain; s.stats.earned+=gain; s.stats.sold+=qty;
   return gain;
@@ -234,7 +261,7 @@ function sellAll(s, filterFn){
   return gain;
 }
 function invValue(s){ let v=0; for(const k in s.inv) v+=ITEMS[+k].price*s.inv[k].q; return v; }
-const machineOpen = m => m<50 || FEATURES.newTiers;
+const machineOpen = m => m<50 || (m<100 && FEATURES.newTiers) || FEATURES.u11;
 function unlockMachine(s,m){
   const M=MACHINES[m]; if(!M||!machineOpen(m)) return {ok:false,reason:"soon"};
   if(s.unlocked.includes(m)) return {ok:false,reason:"already"};
@@ -254,7 +281,9 @@ function rebirth(s){
   s.rebirths++;
   // reset: money, inventory (locked items are kept), unlocked machines, pity
   const kept={}; for(const k in s.inv) if(s.inv[k].lock) kept[k]=s.inv[k];
-  s.inv=kept; s.money=0; s.unlocked=[0]; s.machine=0; s.pity={}; s.free=Math.max(s.free,10);
+  s.inv=kept; s.money=0; s.pity={}; s.free=Math.max(s.free,10);
+  // Update 11: keep your first (rebirths x 10) machines
+  s.unlocked = FEATURES.u11 ? s.unlocked.filter(m=>m<s.rebirths*10) : [0]; if(!s.unlocked.includes(0)) s.unlocked.unshift(0); s.machine=0;
   const titles=["Reborn","Twice Reborn","Thrice Reborn","Ascended","Eternal"];
   if(s.rebirths<=5){ const tt=titles[s.rebirths-1]; if(!s.titles.includes(tt)) s.titles.push(tt); addItem(s,CREST[s.rebirths-1],Date.now()); }
   else { const tt="Reborn x"+s.rebirths; if(!s.titles.includes(tt)) s.titles.push(tt); }
@@ -309,6 +338,9 @@ const ACH = [
   ["und","Into the Unknown","Get an Undiscovered item.",s=>s.stats.best>=9,{free:500,title:"???"}],
   ["ede","EDE!!!!","Get an EDE!!!! item.",s=>s.stats.best>=10,{free:1000,title:"EDE!!!!"}],
   ["holy","Holy Moly","Get a Holy item.",s=>s.stats.best>=11,{free:2500,title:"Holy One"}],
+  ["pet1","Pet Owner","Spin your first pet.",s=>(s.stats.petSpins||0)>=1,{free:25}],
+  ["abt","ABTINIUM!!!","Get an ABTINIUM item.",s=>s.stats.best>=16,{free:10000,title:"ABTINIUM"}],
+  ["m600","Machine God","Unlock all 600 machines.",s=>s.unlocked.length>=600,{free:5000,title:"Machine God"}],
   ["craft1","First Craft","Combine two items in the Crafter.",s=>(s.stats.crafts||0)>=1,{free:50}],
   ["craft50","Master Crafter","Craft 50 times.",s=>(s.stats.crafts||0)>=50,{free:250,title:"Master Crafter"}],
   ["mil","Millionaire","Have $1,000,000 at once.",s=>s.money>=1e6,{free:20,title:"Millionaire"}],
@@ -400,6 +432,45 @@ function craft(s,a,b,now){
   return {ok:true,item:it,tier:t};
 }
 
+/* ---------- Spin Pets ---------- */
+const PET_UNLOCK=1e9, PET_SPIN=1e6, PET_SLOTS=3, TURBO_COST=5e7, TRADE_COOLDOWN=60000;
+const PET_NAMES=[
+  [["Rat","🐀"],["Pigeon","🐦"],["Frog","🐸"],["Snail","🐌"]],
+  [["Cat","🐱"],["Dog","🐶"],["Bunny","🐰"],["Duck","🦆"]],
+  [["Fox","🦊"],["Owl","🦉"],["Penguin","🐧"],["Turtle","🐢"]],
+  [["Wolf","🐺"],["Panda","🐼"],["Tiger","🐯"],["Shark","🦈"]],
+  [["Lion","🦁"],["Eagle","🦅"],["Dolphin","🐬"]],
+  [["Unicorn","🦄"],["Griffin","🦅"],["Kraken","🐙"]],
+  [["Angel Cat","😇"],["Holy Owl","🦉"]],
+  [["Shadow Fox","🦊"],["Secret Bat","🦇"]],
+  [["Glitch Dog","🐕"]],[["Void Whale","🐋"]],[["EDE!!!! Monkey","🐒"]],[["Holy Dragon","🐉"]],
+  [["Star Whale","🐳"]],[["Infinity Snake","🐍"]],[["Omega Wolf","🐺"]],[["GODLY Phoenix","🔥"]],[["Abtin's Pet","👑"]]
+];
+const PET_LUCK=[1.05,1.1,1.2,1.35,1.6,2,2.6,3.5,5,7,10,15,25,40,70,120,250];
+const PET_MONEY=[1.05,1.1,1.15,1.25,1.4,1.7,2.1,2.8,4,6,9,14,22,35,60,100,200];
+const PETS=[]; PET_NAMES.forEach((list,t)=>list.forEach(([n,e])=>PETS.push({id:PETS.length,t,name:n,icon:e,luck:PET_LUCK[t],money:PET_MONEY[t],price:Math.round(TIERS[t].v*2)})));
+const PETS_BY_TIER=TIERS.map((_,t)=>PETS.filter(p=>p.t===t));
+function petLuck(s){ let m=1; for(const id of (s.equip||[])) if(PETS[id]) m*=PETS[id].luck; return m; }
+function petMoney(s){ let m=1; for(const id of (s.equip||[])) if(PETS[id]) m*=PETS[id].money; return m; }
+function unlockPets(s){ if(s.petsOn) return {ok:false}; if(s.money<PET_UNLOCK) return {ok:false,reason:"money"}; s.money-=PET_UNLOCK; s.petsOn=true; s.pets=s.pets||{}; s.equip=s.equip||[]; return {ok:true}; }
+function petDist(s,now){ let d=tierDist(luckBonus(s,now)); const max=maxRollTier(); let z=0; for(let i=0;i<=max;i++) z+=d[i]; return d.map((p,i)=>i<=max?p/z:0); }
+function spinPet(s,now){
+  if(!s.petsOn) return {ok:false,reason:"locked"};
+  if(s.money<PET_SPIN) return {ok:false,reason:"money"};
+  s.money-=PET_SPIN;
+  const d=petDist(s,now); let t=pickTier(d,0); while(!PETS_BY_TIER[t].length) t--;
+  const list=PETS_BY_TIER[t], pet=list[Math.floor(rand()*list.length)];
+  s.pets[pet.id]=(s.pets[pet.id]||0)+1; s.stats.petSpins=(s.stats.petSpins||0)+1;
+  if(!s.petBest || pet.t>PETS[s.petBest].t) s.petBest=pet.id;
+  return {ok:true,pet,odds:d[t]/list.length};
+}
+function equipPet(s,id){ s.equip=s.equip||[]; const have=(s.pets||{})[id]||0, used=s.equip.filter(x=>x===id).length;
+  if(s.equip.length>=PET_SLOTS || used>=have) return false; s.equip.push(id); return true; }
+function unequipPet(s,id){ const i=(s.equip||[]).indexOf(id); if(i<0) return false; s.equip.splice(i,1); return true; }
+function sellPet(s,id,q){ const have=(s.pets||{})[id]||0, used=(s.equip||[]).filter(x=>x===id).length, can=Math.min(q,have-used);
+  if(can<=0) return 0; s.pets[id]-=can; if(!s.pets[id]) delete s.pets[id]; const g=PETS[id].price*can; s.money+=g; s.stats.earned+=g; return g; }
+function buyTurbo(s){ if(s.turbo) return {ok:false}; if(s.money<TURBO_COST) return {ok:false,reason:"money"}; s.money-=TURBO_COST; s.turbo=true; return {ok:true}; }
+
 /* owner commands sent to a player's inbox */
 function applyCmd(s,c,now){
   const n=Math.floor(+c.amount||0);
@@ -409,6 +480,7 @@ function applyCmd(s,c,now){
     case "removeItem": { const it=ITEMS[+c.itemId], e=s.inv[String(c.itemId)]; if(!it||!e) return ""; const q=Math.min(e.q,Math.max(1,n||1)); e.q-=q; if(e.q<=0) delete s.inv[String(c.itemId)]; return "An owner removed "+it.name+" x"+q+"."; }
     case "rebirths": { const q=Math.max(1,Math.min(100,n||1)); s.rebirths+=q; return "An owner gave you "+q+" rebirth"+(q>1?"s":"")+"!"; }
     case "force": { const it=ITEMS[+c.itemId]; if(!it) return ""; s.adminFx=s.adminFx||{}; s.adminFx.force=it.id; return ""; }
+    case "removePfp": return "";
     case "free": { const q=Math.max(1,Math.min(100000,n||1)); s.free+=q; return "An owner gave you "+q+" free spins!"; }
     default: return "";
   }
@@ -417,7 +489,7 @@ function unlockAll(s){ for(let i=0;i<MACHINES.length;i++) if(!s.unlocked.include
 
 function fmt(n){
   if(n<1000) return "$"+(Math.round(n*100)/100).toLocaleString("en-US");
-  const u=[[1e15,"Q"],[1e12,"T"],[1e9,"B"],[1e6,"M"],[1e3,"K"]];
+  const u=[[1e33,"Dc"],[1e30,"No"],[1e27,"Oc"],[1e24,"Sp"],[1e21,"Sx"],[1e18,"Qi"],[1e15,"Q"],[1e12,"T"],[1e9,"B"],[1e6,"M"],[1e3,"K"]];
   for(const [v,s] of u) if(n>=v) return "$"+parseFloat((n/v).toFixed(n/v>=100?0:n/v>=10?1:2))+s;
 }
 function oneIn(p){
@@ -426,7 +498,7 @@ function oneIn(p){
   if(x<1.05) return "always";
   if(x<10) return "1 in "+x.toFixed(1).replace(/\.0$/,"");
   if(x<1e6) return "1 in "+Math.round(x).toLocaleString("en-US");
-  const u=[[1e15,"quadrillion"],[1e12,"trillion"],[1e9,"billion"],[1e6,"million"]];
+  const u=[[1e27,"octillion"],[1e24,"septillion"],[1e21,"sextillion"],[1e18,"quintillion"],[1e15,"quadrillion"],[1e12,"trillion"],[1e9,"billion"],[1e6,"million"]];
   for(const [v,s] of u) if(x>=v*0.9995) return "1 in "+(x/v).toFixed(x/v>=100?0:1).replace(/\.0$/,"")+" "+s;
 }
 
@@ -434,6 +506,7 @@ return {TIERS,ITEMS,BY_TIER,MACHINES,ACH,DAILY,COLL_MILESTONES,PITY_SPINS,tierDi
   unlockMachine,emergencySpin,isBankrupt,rebirth,rebirthCost,dailyState,claimDaily,checkCollection,checkAch,collectionPct,collBonus,
   luckBonus,effLuck,boostMult,canAfford,fmt,oneIn,setRand,addItem,dayKey,REBIRTH_LUCK,baseOdds,WORLD,setWorld,applyCmd,unlockAll,
   escrowStart,escrowAdd,escrowRemove,escrowMoney,escrowReturn,escrowFinish,validOffer,offerValue,
-  FEATURES,setFeatures,maxRollTier,machineOpen,unlockCrafter,craft,craftable,CRAFTER_UNLOCK,CRAFT_COST,NEW_SHAPES};
+  FEATURES,setFeatures,maxRollTier,machineOpen,rbLuck,rbMoney,
+  PETS,PET_UNLOCK,PET_SPIN,PET_SLOTS,TURBO_COST,TRADE_COOLDOWN,petLuck,petMoney,unlockPets,petDist,spinPet,equipPet,unequipPet,sellPet,buyTurbo,unlockCrafter,craft,craftable,CRAFTER_UNLOCK,CRAFT_COST,NEW_SHAPES};
 })();
 if (typeof module!=="undefined") module.exports=G;

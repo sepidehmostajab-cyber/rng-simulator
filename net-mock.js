@@ -85,4 +85,13 @@ export async function sendRequest(r){ const id = newId(); put("requests/" + id, 
 export function watchRequests(cb){ return watch(() => list("requests").sort((a, b) => b.at - a.at).slice(0, 10), cb); }
 export function watchRequest(id, cb){ return watch(() => { const r = get("requests/" + id); return r ? { id, ...r } : null; }, cb); }
 export async function answerRequest(id, status, byNick){ const r = get("requests/" + id); if (!r || r.status !== "pending") return false; put("requests/" + id, { ...r, status, by: byNick }); return true; }
+export const rtdbOk = () => true;
+export function watchChat(cb){ return watch(() => list("chat").sort((a, b) => a.ts - b.ts).slice(-50), cb); }
+export async function sendChat(nick, text){
+  const last = get("chatLast/" + uid); if (last && last.ts > now() - 4000) throw new Error("PERMISSION_DENIED");
+  put("chat/" + now() + newId(), { uid, nick, text, ts: now() }); put("chatLast/" + uid, { ts: now() });
+}
+export async function pruneChat(){ for (const c of list("chat")) if (c.ts < now() - 3600000) del("chat/" + c.id); }
+export async function getPics(id){ return get("pics/" + id) || {}; }
+export async function setPic(kind, dataUrl){ const p = get("pics/" + uid) || {}; if (dataUrl) p[kind] = dataUrl; else delete p[kind]; put("pics/" + uid, p); }
 export const isMock = true;

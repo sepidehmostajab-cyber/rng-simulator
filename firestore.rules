@@ -18,8 +18,8 @@ service cloud.firestore {
       return exists(p) && get(p).data.uid == request.auth.uid;
     }
     function isAdmin() { return signedIn() && (ownsNick('abtinowner') || ownsNick('abtinowner_2') || ownsNick('abtinowner_3')); }
-    // Co-owners: whoever owns the nickname edith.
-    function isCoOwner() { return signedIn() && ownsNick('edith'); }
+    // Co-owners: none right now (edith was removed in Update 11).
+    function isCoOwner() { return false; }
     function notBanned() {
       let b = /databases/$(database)/documents/bans/$(request.auth.uid);
       return !exists(b) || get(b).data.until < request.time;
@@ -91,7 +91,7 @@ service cloud.firestore {
       allow create: if signedIn() && notBanned() && request.resource.data.uid == me()
         && request.resource.data.at == request.time
         && (request.resource.data.get('owner', false) == false || isAdmin())
-        && request.resource.data.tier is int && request.resource.data.tier >= 4 && request.resource.data.tier <= 11
+        && request.resource.data.tier is int && request.resource.data.tier >= 4 && request.resource.data.tier <= 16
         && request.resource.data.nick is string && request.resource.data.nick.size() <= 16
         && request.resource.data.keys().hasOnly(['uid', 'nick', 'itemId', 'tier', 'odds', 'machine', 'value', 'at', 'owner']);
       // Owner global messages
@@ -155,7 +155,7 @@ service cloud.firestore {
       function okReport() {
         return request.resource.data.from == me() && request.resource.data.target != me()
           && rid == me() + '_' + request.resource.data.target
-          && request.resource.data.reason in ['Cheating or hacking', 'Bad nickname', 'Rude in trades', 'Scamming', 'Other']
+          && request.resource.data.reason in ['Cheating or hacking', 'Bad nickname', 'Rude in trades', 'Rude in chat', 'Bad profile picture', 'Scamming', 'Other']
           && request.resource.data.text is string && request.resource.data.text.size() <= 300
           && request.resource.data.status == 'open' && request.resource.data.at == request.time;
       }
