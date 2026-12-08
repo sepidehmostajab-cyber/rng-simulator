@@ -1279,6 +1279,7 @@ const newLive=()=>!!net && net.serverNowSync()>=NEW_AT;
 function liveVersion(){ return newLive()?10:reportsLive()?9:8; }
 const UPDATES=[
   {v:10,date:"Dec 8, 2026",items:[["N","New rarity: EDE!!!! (better than Undiscovered)"],["N","New rarity: Holy (the best rarity in the game)"],["N","Crafter tab: unlock for $1B, then combine 2 items of the same rarity + $10M to get 1 item of the next rarity"],["N","12 new item shapes and 5 special items you can only get from the Crafter"],["B","The big black-screen text for Impossible and Undiscovered was squeezed into a thin column"]]},
+  {v:9,label:"Update 9.2",date:"Dec 8, 2026",items:[["N","THE FINAL FIVE is paused for now. It will come back later when it's ready!"]]},
   {v:9,label:"Update 9.1",date:"Dec 7, 2026",items:[["N","Free spin switch on the Spin tab: free spins are only used when you turn it on, and they give Common to Epic"],["R","The pity meter"],["B","Owners' Force Roll only worked on themselves, not on other players"]]},
   {v:9,date:"Dec 7, 2026",items:[["N","Report System: report players from their profile. Owners get a Report Tab with Kick, Ban and Dismiss"]]},
   {v:8,label:"Update 8.4",date:"Dec 7, 2026",items:[["N","Anti-Stop switch (Settings → Auto Spin): Auto Spin keeps going and shows a small rarity popup instead of big popups"]]},
@@ -1298,7 +1299,7 @@ const UPDATES=[
 const UPCOMINGS=[
   {v:9,name:"REPORT SYSTEM",desc:"Report players from their profile. Owners get a Report Tab.",at:REPORTS_AT,comp:1000,auto:true},
   {v:10,name:"EDE!!!!, HOLY & CRAFTER",desc:"Two new rarities better than Undiscovered, the Crafter tab and new item shapes.",at:NEW_AT,comp:1000,auto:true},
-  {v:11,name:"THE FINAL FIVE (Part 1)",desc:"Owner-hosted tournament: lobby, Color Panic, Red Light Green Light and Memory Madness.",at:Date.UTC(2026,11,8,17,0,0),comp:1000}
+  // THE FINAL FIVE is paused for now. Add the next upcoming update here.
 ];
 let UPCOMING=null;
 function pickUpcoming(){ GAME_VERSION=liveVersion(); UPCOMING=UPCOMINGS.find(u=>u.v>GAME_VERSION)||null; }
@@ -1344,7 +1345,7 @@ setInterval(()=>{ if(!net||!S) return; checkDelay();
     document.querySelector("#loading .ring").hidden=true; return;
   }
   try{
-    net=await import(MOCK?"./net-mock.js?v=19":"./net-firebase.js?v=9");
+    net=await import(MOCK?"./net-mock.js?v=20":"./net-firebase.js?v=9");
     $("loadMsg").textContent="Signing in…";
     ME=await net.init();
     await net.serverNow().catch(()=>{});
