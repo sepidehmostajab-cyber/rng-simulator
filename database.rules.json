@@ -31,6 +31,40 @@
           ".validate": false
         }
       }
+    },
+    "saves": {
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.hasChildren(['data','updated']) && newData.child('data').isString() && newData.child('data').val().length < 2000000"
+      }
+    },
+    "ann": {
+      ".read": "auth != null",
+      ".indexOn": [
+        "at"
+      ],
+      "$id": {
+        ".write": "auth != null && ((!data.exists() && newData.child('uid').val() === auth.uid) || (!newData.exists() && data.child('at').val() < now - 3600000))",
+        ".validate": "newData.hasChildren(['uid','nick','tier','at']) && newData.child('nick').isString() && newData.child('nick').val().length <= 16 && newData.child('tier').isNumber() && newData.child('tier').val() >= 4 && newData.child('tier').val() <= 16 && newData.child('at').val() === now && (!root.child('annLast/' + auth.uid).exists() || root.child('annLast/' + auth.uid).val() <= now - 2000)"
+      }
+    },
+    "annLast": {
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.val() === now"
+      }
+    },
+    "online": {
+      ".read": "auth != null",
+      ".indexOn": [
+        "ts"
+      ],
+      "$uid": {
+        ".write": "auth != null && (auth.uid === $uid || (!newData.exists() && data.child('ts').val() < now - 600000))",
+        ".validate": "newData.hasChildren(['nick','ts']) && newData.child('nick').isString() && newData.child('nick').val().length <= 16 && newData.child('ts').val() === now"
+      }
     }
   }
 }

@@ -8,11 +8,12 @@ import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, addDoc, collec
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 import { getDatabase, ref as rref, push as rpush, set as rset, update as rupdate, remove as rremove, get as rget, onValue as ronValue,
-  query as rquery, limitToLast as rlimitToLast, limitToFirst as rlimitToFirst, orderByChild as rorderByChild, endAt as rendAt, serverTimestamp as rnow }
+  query as rquery, limitToLast as rlimitToLast, onDisconnect as ronDisconnect, limitToFirst as rlimitToFirst, orderByChild as rorderByChild, endAt as rendAt, serverTimestamp as rnow }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 const app = initializeApp(window.FIREBASE_CONFIG);
 const auth = getAuth(app);
 const db = getFirestore(app);
+const RT = window.FIREBASE_CONFIG.databaseURL && !String(window.FIREBASE_CONFIG.databaseURL).includes("PASTE") ? getDatabase(app) : null;
 let uid = null;
 
 export const SERVER_TIME = () => serverTimestamp();
@@ -36,15 +37,24 @@ function who(){
 }
 export const myUid = () => uid;
 
-/* ---- save ---- */
+/* ---- save ----
+   Saves now live in the Realtime Database (no daily write limit).
+   Old saves in Firestore are still read once, so nobody loses progress. */
+let rtSaveOk = true;
 export async function loadSave(){
+  if (RT){ try { const s = await rget(rref(RT, "saves/" + uid)); if (s.exists()) return JSON.parse(s.val().data); } catch(e){} }
   const s = await getDoc(doc(db, "saves", uid));
   if (!s.exists()) return null;
   try { return JSON.parse(s.data().data); } catch(e){ return null; }
 }
 export async function writeSave(state){
+  if (RT && rtSaveOk){
+    try { await rset(rref(RT, "saves/" + uid), { data: JSON.stringify(state), updated: rnow() }); return; }
+    catch(e){ if (String(e && (e.code || e.message)).toLowerCase().includes("permission")) rtSaveOk = false; else throw e; }
+  }
   await setDoc(doc(db, "saves", uid), { data: JSON.stringify(state), updated: serverTimestamp() });
 }
+export const saveIsCheap = () => !!(RT && rtSaveOk);
 
 /* ---- nicknames (one document per nickname makes names unique) ---- */
 export async function nickOwner(nick){
@@ -61,7 +71,11 @@ export async function claimNick(nick, oldNick){
       if (oldNick && oldNick.toLowerCase() !== nick.toLowerCase()) tx.delete(doc(db, "nicknames", oldNick.toLowerCase()));
     });
     return "ok";
-  } catch(e){ return e.message === "taken" ? "taken" : "error"; }
+  } catch(e){
+    if (e.message === "taken") return "taken";
+    console.warn("claimNick", e);
+    return String(e && e.code || "").includes("resource-exhausted") ? "full" : "error";
+  }
 }
 
 /* ---- public profile + presence ---- */
@@ -69,7 +83,10 @@ export async function publish(pub){
   await setDoc(doc(db, "users", uid), { ...pub, lastSeen: serverTimestamp() }, { merge: true });
 }
 let offset = 0, offsetAt = 0;
+let rtOffset = false;
 export async function serverNow(){
+  if (RT && !rtOffset){ rtOffset = true; ronValue(rref(RT, ".info/serverTimeOffset"), x => { offset = x.val() || 0; offsetAt = Date.now(); }); await new Promise(r => setTimeout(r, 300)); }
+  if (RT) return Date.now() + offset;
   if (Date.now() - offsetAt > 600000){
     const ref = doc(db, "time", uid);
     await setDoc(ref, { t: serverTimestamp() });
@@ -106,13 +123,55 @@ export async function leaderboard(field){
   return (await getDocs(q)).docs.map(d => norm(d.id, d.data()));
 }
 
-/* ---- global announcements ---- */
+/* ---- global announcements ----
+   Rare finds go through the Realtime Database (Firestore charged one read per player per find,
+   which used up the free daily limit fast). Owner messages stay in Firestore. */
+let rtAnnOk = true;
 export async function announce(a){
+  if (RT && rtAnnOk){
+    try {
+      const key = rpush(rref(RT, "ann")).key;
+      await rupdate(rref(RT), { ["ann/" + key]: { ...a, uid, at: rnow() }, ["annLast/" + uid]: rnow() });
+      return;
+    } catch(e){ if (String(e && (e.code || e.message)).toLowerCase().includes("permission")) rtAnnOk = false; else throw e; }
+  }
   await addDoc(collection(db, "announcements"), { ...a, uid, at: serverTimestamp() });
 }
 export function watchAnnouncements(cb){
-  const q = query(collection(db, "announcements"), orderBy("at", "desc"), limit(40));
-  return onSnapshot(q, snap => cb(snap.docs.map(d => norm(d.id, d.data({ serverTimestamps: "estimate" })))));
+  let fs = [], rt = [], gotFs = false, gotRt = !RT;
+  setTimeout(() => { gotFs = gotRt = true; fire(); }, 6000);
+  const fire = () => gotFs && gotRt && cb(fs.concat(rt).sort((x, y) => (y.at || 0) - (x.at || 0)).slice(0, 40));
+  const q = query(collection(db, "announcements"), orderBy("at", "desc"), limit(RT ? 10 : 40));
+  const u1 = onSnapshot(q, snap => { fs = snap.docs.map(d => norm(d.id, d.data({ serverTimestamps: "estimate" }))); gotFs = true; fire(); }, () => { gotFs = true; fire(); });
+  let u2 = () => {};
+  if (RT) u2 = ronValue(rquery(rref(RT, "ann"), rlimitToLast(40)), s => { const out = []; s.forEach(c => { out.push({ id: "r" + c.key, ...c.val() }); }); rt = out; gotRt = true; fire(); }, () => { gotRt = true; fire(); });
+  if (RT) setTimeout(() => pruneOld("ann", 3600000), 15000);
+  return () => { u1(); u2(); };
+}
+async function pruneOld(path, age, field = "ts"){
+  try {
+    const s = await rget(rquery(rref(RT, path), rorderByChild(field), rendAt(Date.now() - age), rlimitToFirst(40)));
+    const jobs = []; s.forEach(c => { jobs.push(rremove(rref(RT, path + "/" + c.key)).catch(() => {})); }); await Promise.all(jobs);
+  } catch(e){}
+}
+
+/* ---- who is online (Realtime Database presence: disappears by itself when the tab closes) ---- */
+export async function startPresence(info){
+  if (!RT) return false;
+  const me = rref(RT, "online/" + uid);
+  const write = () => rset(me, { ...info(), ts: rnow() });
+  try { await write(); } catch(e){ return false; }
+  ronValue(rref(RT, ".info/connected"), c => { if (c.val() === true){ ronDisconnect(me).remove().catch(() => {}); write().catch(() => {}); } });
+  setInterval(() => write().catch(() => {}), 120000);
+  setTimeout(() => pruneOld("online", 600000), 20000);
+  return () => write().catch(() => {});
+}
+export function watchOnline(cb){
+  if (!RT) return null;
+  return ronValue(rref(RT, "online"), s => {
+    const out = []; s.forEach(c => { const v = c.val() || {}; out.push({ id: c.key, nick: v.nick, avatar: v.avatar, title: v.title, lastSeen: v.ts || 0 }); });
+    cb(out);
+  }, () => cb(null));
 }
 
 /* ---- trade invites ---- */
@@ -204,7 +263,9 @@ export async function removeBan(id){ await deleteDoc(doc(db, "bans", id)); }
 export async function sendCmd(id, cmd){ await addDoc(collection(db, "inbox", id, "cmds"), { ...cmd, by: uid, at: serverTimestamp() }); }
 export function watchCmds(cb){ return onSnapshot(collection(db, "inbox", uid, "cmds"), s => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))), () => {}); }
 export async function deleteCmd(id){ await deleteDoc(doc(db, "inbox", uid, "cmds", id)); }
-export async function readSave(id){ const s = await getDoc(doc(db, "saves", id)); if (!s.exists()) return null; try { return JSON.parse(s.data().data); } catch(e){ return null; } }
+export async function readSave(id){
+  if (RT){ try { const r = await rget(rref(RT, "saves/" + id)); if (r.exists()) return JSON.parse(r.val().data); } catch(e){} }
+  const s = await getDoc(doc(db, "saves", id)); if (!s.exists()) return null; try { return JSON.parse(s.data().data); } catch(e){ return null; } }
 export async function announceMsg(nick, text){ await addDoc(collection(db, "announcements"), { uid, nick, kind: "msg", text, owner: true, at: serverTimestamp() }); }
 /* ---- reports ---- */
 export async function sendReport(target, r){ await setDoc(doc(db, "reports", uid + "_" + target), { ...r, from: uid, target, status: "open", at: serverTimestamp() }); }
@@ -219,7 +280,6 @@ export async function answerRequest(id, status, byNick){
   return runTransaction(db, async tx => { const s = await tx.get(ref); if (!s.exists() || s.data().status !== "pending") return false; tx.update(ref, { status, by: byNick }); return true; });
 }
 /* ---- Realtime Database: global chat + profile pictures (no daily write limit) ---- */
-const RT = window.FIREBASE_CONFIG.databaseURL && !String(window.FIREBASE_CONFIG.databaseURL).includes("PASTE") ? getDatabase(app) : null;
 export const rtdbOk = () => !!RT;
 export function watchChat(cb){
   if (!RT) { cb(null); return () => {}; }
@@ -229,11 +289,7 @@ export async function sendChat(nick, text){
   const key = rpush(rref(RT, "chat")).key;
   await rupdate(rref(RT), { ["chat/" + key]: { uid, nick, text, ts: rnow() }, ["chatLast/" + uid]: rnow() });
 }
-export async function pruneChat(){
-  if (!RT) return;
-  const s = await rget(rquery(rref(RT, "chat"), rorderByChild("ts"), rendAt(Date.now() - 3600000), rlimitToFirst(40)));
-  const jobs = []; s.forEach(c => { jobs.push(rremove(rref(RT, "chat/" + c.key)).catch(() => {})); }); await Promise.all(jobs);
-}
+export async function pruneChat(){ if (RT) await pruneOld("chat", 3600000); }
 export async function getPics(id){ if (!RT) return {}; const s = await rget(rref(RT, "pics/" + id)); return s.exists() ? s.val() : {}; }
 export async function setPic(kind, dataUrl){ if (!RT) throw new Error("no-rtdb"); if (dataUrl) await rset(rref(RT, "pics/" + uid + "/" + kind), dataUrl); else await rremove(rref(RT, "pics/" + uid + "/" + kind)); }
 export const isMock = false;

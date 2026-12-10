@@ -17,12 +17,18 @@ function fix(s){ const d=G.newState(s.nick); for(const k in d) if(s[k]===undefin
   for(const k in d.stats) if(s.stats[k]===undefined) s.stats[k]=d.stats[k]; return s; }
 let saveT=0, dirty=false, lastCloud=0, cloudBusy=false;
 function save(){ dirty=true; clearTimeout(saveT); saveT=setTimeout(()=>{ try{ localStorage.setItem(KEY+":"+net.myUid(),JSON.stringify(S)); }catch(e){} },250); }
+let cloudBack=0;   // after a failed save, wait before trying again so writes don't pile up and lag the game
 async function cloudSave(force){
-  if(!S||!dirty||cloudBusy||BLOCKED) return; if(!force && Date.now()-lastCloud<10000) return;
+  if(!S||!dirty||cloudBusy||BLOCKED) return;
+  const gap=(net&&net.saveIsCheap&&net.saveIsCheap())?10000:60000;
+  if(!force && Date.now()-lastCloud<gap) return;
+  if(Date.now()<cloudBack) return;
   cloudBusy=true; dirty=false; lastCloud=Date.now();
-  const ok=await within(net.writeSave(S).then(()=>true),8000,false);
-  if(!ok){ dirty=true; if(!cloudDown){ cloudDown=true; toast("⚠️ Online saving is paused (the server is busy or full for today). Your progress is still saved on this device."); } }
+  const job=net.writeSave(S).then(()=>true,()=>false);
+  const ok=await within(job,8000,false);
+  if(!ok){ dirty=true; cloudBack=Date.now()+120000; if(!cloudDown){ cloudDown=true; toast("⚠️ Online saving is paused (the server is busy). Your progress is still saved on this device."); } }
   else cloudDown=false;
+  await within(job,30000,false);   // never start a new save while the old one is still stuck
   cloudBusy=false;
 }
 setInterval(()=>cloudSave(false),2000);
@@ -624,10 +630,12 @@ async function startGame(){
   const v=$("wNick").value.trim();
   if(!NICK_RE.test(v)){ $("wMsg").textContent="Nickname must be 3 to 16 letters, numbers or _."; $("wMsg").style.color="var(--bad)"; sfx("bad"); return; }
   if(starting) return; starting=true; $("wStart").disabled=true; $("wMsg").textContent="Checking name…";
-  const r=await within(net.claimNick(v,null),8000,"error");
+  let r=await within(net.claimNick(v,null),10000,"error");
+  if(r==="error"){ $("wMsg").textContent="Still trying…"; await new Promise(x=>setTimeout(x,1500)); r=await within(net.claimNick(v,null),12000,"error"); }
   starting=false; $("wStart").disabled=false;
+  if(r==="full"){ $("wMsg").textContent="The game server is too busy right now. Please try again in a few minutes."; $("wMsg").style.color="var(--bad)"; return; }
   if(r==="taken"){ $("wMsg").textContent="⚠ "+v+" is already taken. Try another nickname."; $("wMsg").style.color="var(--bad)"; sfx("bad"); return; }
-  if(r!=="ok"){ $("wMsg").textContent="Couldn't connect. Check your internet and try again."; $("wMsg").style.color="var(--bad)"; return; }
+  if(r!=="ok"){ $("wMsg").textContent="Couldn't create the account right now. Wait a moment and press Start again."; $("wMsg").style.color="var(--bad)"; return; }
   S=G.newState(v); S.id=net.myUid(); shownMoney=0; save(); await within(cloudSave(true),8000); await within(publishNow(),8000); $("welcome").hidden=true; boot(); startMusic();
   toast("<b>Welcome, "+esc(v)+"!</b> Classic is free forever, and you have 10 free spins for better machines. Good luck!");
 }
@@ -654,16 +662,20 @@ window.addEventListener("hashchange",()=>{ const h=location.hash.slice(1); if(S&
 /* ================= ONLINE: presence, announcements, trading, friends, leaderboards, profiles ================= */
 let ME=null, onlineStarted=false, friendReqs=0, friendDocs=[], annSeen=null, annList=[], activeTrade=null, tradeUnsub=null, lastTrade=null, invitesSeen=new Set(), shownInvite=null;
 const pubCache=new Map();
-const isOnline=p=>p && p.lastSeen && net.serverNowSync()-p.lastSeen<70000;
+let ONLINE=null, ONLINE_LIST=[];   // live list from the Realtime Database (null = not available, use Firestore lastSeen)
+const isOnline=p=>p && (ONLINE ? ONLINE.has(p.id) : (p.lastSeen && net.serverNowSync()-p.lastSeen<70000));
 let lastPub=0, pubBusy=false;
 function pubData(){
   return {nick:S.nick, nickLower:S.nick.toLowerCase(), avatar:S.avatar, title:S.title, created:S.created, money:Math.floor(S.money), spins:S.stats.spins,
     bestId:S.stats.bestId, bestTier:S.stats.best, bestScore:S.stats.bestId>=0?Math.round(G.baseOdds(S.stats.bestId)):0, rebirths:S.rebirths,
     collPct:Math.round(G.collectionPct(S)*1000)/10, trades:S.stats.trades||0, earned:Math.floor(S.stats.earned), achN:Object.keys(S.ach).length, tradeFrom:S.settings.tradeFrom};
 }
+let presencePing=null;
 async function publishNow(){
+  if(presencePing) presencePing();
   if(!S||pubBusy) return; pubBusy=true; lastPub=Date.now();
-  await within(net.publish(pubData()),8000,null);
+  const job=net.publish(pubData()).catch(()=>{});
+  await within(job,30000,null);
   pubBusy=false;
 }
 async function getPub(uid,fresh){
@@ -676,9 +688,22 @@ function pName(p){ return p?esc(p.nick||"Player")+ownerTag(p):"Unknown player"; 
 function startOnline(){
   if(onlineStarted) return; onlineStarted=true;
   publishNow();
-  setInterval(()=>{ if(Date.now()-lastPub>25000) publishNow(); },5000);
-  const cnt=async()=>{ try{ const n=await net.countOnline(); $("tbOnline").innerHTML=`<span class="on yes"></span>${n} online`; }catch(e){} };
-  cnt(); setInterval(cnt,30000);
+  // Leaderboard profile: every 3 minutes is enough (it used to be every 25 s and used up the free limit)
+  setInterval(()=>{ if(Date.now()-lastPub>(ONLINE?180000:25000)) publishNow(); },5000);
+  const showCount=n=>{ $("tbOnline").innerHTML=`<span class="on yes"></span>${n} online`; };
+  const cnt=async()=>{ if(ONLINE) return; try{ showCount(await net.countOnline()); }catch(e){} };
+  const presInfo=()=>({nick:S.nick, avatar:S.avatar||0, title:S.title||""});
+  (net.startPresence?net.startPresence(presInfo):Promise.resolve(false)).then(ok=>{
+    if(!ok){ cnt(); setInterval(cnt,30000); return; }
+    presencePing=ok;
+    net.watchOnline(list=>{
+      if(!list){ ONLINE=null; return; }
+      const now=net.serverNowSync();
+      ONLINE_LIST=list.filter(p=>now-p.lastSeen<300000);
+      ONLINE=new Set(ONLINE_LIST.map(p=>p.id));
+      showCount(ONLINE.size);
+    });
+  });
   net.watchAnnouncements(onAnnouncements);
   net.watchInvites(onInvites);
   net.watchFriends(onFriends);
@@ -703,6 +728,7 @@ function onAnnouncements(list){
   else for(const a of annList.slice().reverse()) if(!annSeen.has(a.id)){ annSeen.add(a.id); showAnn(a); }
   if(view==="leaderboards") renderFeed();
 }
+let annFx=0;
 function showAnn(a){
   if(!S||!annVisible(a)) return;
   if(a.kind==="msg"){ const d=document.createElement("div"); d.className="ann amsg"; d.innerHTML=annText(a); $("anns").prepend(d); while($("anns").children.length>3) $("anns").lastChild.remove(); setTimeout(()=>d.remove(),10000); if(S.settings.annSound) [784,988,1175].forEach((f,i)=>tone(f,.3,"triangle",.12,i*.1)); return; }
@@ -714,7 +740,7 @@ function showAnn(a){
   if(t===5&&snd){ tone(220,.4,"sawtooth",.15); tone(330,.5,"sawtooth",.12,.15); }
   if(t===6&&snd) tone(1320,.8,"sine",.12);
   if(t===7&&snd){ [523,659,784,1047].forEach((f,i)=>tone(f,.25,"triangle",.12,i*.08)); }
-  if(t>=8){ if(snd) sfx("mystery"); shake(); confetti(160,[TIERS[t].c,"#fff","#000"]); }
+  if(t>=8 && Date.now()-annFx>8000){ annFx=Date.now(); if(snd) sfx("mystery"); if(t>=11) shake(); confetti(60,[TIERS[t].c,"#fff","#000"]); }
 }
 function renderFeed(){
   $("feed").innerHTML = annList.length ? annList.map(a=>`<div class="t${a.kind==="msg"?4:a.tier}">${annText(a)}<small>${a.at?new Date(a.at).toLocaleString():""}</small></div>`).join("") : '<span class="muted">No rare finds yet. Legendary and rarer items show up here for everyone.</span>';
@@ -910,7 +936,7 @@ function playerRow(p,extra){
 }
 function tradeBtn(p){ return p.id===net.myUid()?'<span class="muted">You</span>':`<button class="btn sm blue" data-tradeuid="${esc(p.id)}">Trade</button>`; }
 async function loadOnlineList(){
-  const l=await net.listOnline().catch(()=>null);
+  const l=ONLINE?ONLINE_LIST.filter(p=>p.nick).slice(0,50):await net.listOnline().catch(()=>null);
   if(!l){ $("tOnline").innerHTML='<span class="muted">Couldn\'t load players.</span>'; return; }
   $("tOnline").innerHTML=l.length?l.map(p=>playerRow(p,tradeBtn(p))).join(""):'<span class="muted">Nobody else is online.</span>';
 }
@@ -969,12 +995,15 @@ async function renderLB(){
   $("lbTabs").innerHTML=LB.map(([k,n])=>`<button data-lb="${k}" aria-pressed="${k===lbField}">${n}</button>`).join("");
   const def=LB.find(x=>x[0]===lbField); $("lbHead").textContent=def[1];
   renderFeed();
-  const rows0=await within(net.leaderboard(lbField),8000,null);
+  const f0=lbField, c=lbCache[f0];
+  const rows0=(c&&Date.now()-c.t<60000)?c.rows:await within(net.leaderboard(f0),8000,null);
+  if(rows0&&!(c&&c.rows===rows0)) lbCache[f0]={rows:rows0,t:Date.now()};
   const rows=rows0?rows0.filter(p=>!isOwnerNick(p.nick)).slice(0,50):null;   // owners are hidden from leaderboards, so it stays fair
   if(lbField!==def[0]) return;
   $("lbBody").innerHTML=!rows?'<tr><td colspan="3" class="muted">Couldn\'t load the leaderboard.</td></tr>':rows.length?rows.map((p,i)=>`<tr class="${p.id===net.myUid()?"me":""}"><td>${i+1}</td><td><span class="on ${isOnline(p)?"yes":""}"></span><button class="nk" data-profile="${esc(p.id)}">${pName(p)}</button></td><td>${def[2](p)}</td></tr>`).join(""):'<tr><td colspan="3" class="muted">No players yet.</td></tr>';
 }
 
+const lbCache={};
 /* ---------- settings: online + account ---------- */
 $("sAnn").addEventListener("change",e=>{ S.settings.annSound=e.target.checked; save(); });
 $("sTrade").addEventListener("change",e=>{ S.settings.tradeFrom=e.target.value; save(); publishNow(); });
@@ -1593,6 +1622,7 @@ const U11_AT=Date.UTC(2026,11,9,8,50,0);   // 09:50 Stockholm time on Dec 9
 const u11Live=()=>!!net && net.serverNowSync()>=U11_AT;
 function liveVersion(){ return u11Live()?11:newLive()?10:reportsLive()?9:8; }
 const UPDATES=[
+  {v:11,label:"Update 11.1",date:"Dec 10, 2026",items:[["B","Making a new account said \"Check your internet\" even when the internet was fine"],["B","The game got super laggy when many players were online"],["N","Saves, online players and global announcements now use the Realtime Database, so the server doesn't get full every day"],["N","Fewer big effects (confetti and shaking) from other players' announcements, so the game stays smooth"]]},
   {v:11,date:"Dec 9, 2026",items:[["N","5 new rarities better than Holy: Cosmic, Infinity, Omega, GODLY and ABTINIUM"],["N","500 new machines (#101 to #600), from THE IMPOSSIBLE 2 up to THE ABTINIUM"],["N","Spin Pets tab: unlock for $1B, spin pets, equip 3 for extra luck and money"],["N","Global Chat tab"],["N","Custom profile picture and banner"],["N","Rebirths are better: x2 luck per rebirth, +25% sell money per rebirth, and you keep some machines"],["N","Turbo I to Turbo X (Settings → Auto Spin): Turbo I = 200% speed, Turbo II = 300%, Turbo III to X = several spins at once (up to 10)"],["N","Global announcements are only sent for items that are rare on your machine (max 1 every 20 seconds), so the server doesn't get full"],["N","Anti-Stop now works in the Crafter too"],["N","Pity is back! After 150 spins on a machine without its pity rarity, your next spin is guaranteed (for example EDE!!!! on THE BEYOND)"],["N","Trade cooldown: 1 minute between trades"],["R","Co-Owner Panel (edith is no longer co-owner)"]]},
   {v:10,label:"Update 10.2",date:"Dec 8, 2026",items:[["N","New song in Settings: 5. Food ASMR (GONE WRONG) 🍔"]]},
   {v:10,label:"Update 10.1",date:"Dec 8, 2026",items:[["N","Owners are no longer shown on the leaderboards, so it's fair for everyone"]]},
@@ -1664,7 +1694,7 @@ setInterval(()=>{ if(!net||!S) return; checkDelay();
     document.querySelector("#loading .ring").hidden=true; return;
   }
   try{
-    net=await import(MOCK?"./net-mock.js?v=30":"./net-firebase.js?v=30");
+    net=await import(MOCK?"./net-mock.js?v=31":"./net-firebase.js?v=31");
     $("loadMsg").textContent="Signing in…";
     ME=await within(net.init(),15000,null);
     if(!ME) throw new Error("Firebase didn't answer. Check your internet and try again");

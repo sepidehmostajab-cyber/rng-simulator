@@ -95,3 +95,12 @@ export async function pruneChat(){ for (const c of list("chat")) if (c.ts < now(
 export async function getPics(id){ return get("pics/" + id) || {}; }
 export async function setPic(kind, dataUrl){ const p = get("pics/" + uid) || {}; if (dataUrl) p[kind] = dataUrl; else delete p[kind]; put("pics/" + uid, p); }
 export const isMock = true;
+/* presence like the Realtime Database version */
+export const saveIsCheap = () => true;
+export async function startPresence(info){
+  const write = () => put("online/" + uid, { ...info(), ts: now() });
+  write(); setInterval(write, 120000);
+  window.addEventListener("beforeunload", () => localStorage.removeItem(P + "online/" + uid));
+  return write;
+}
+export function watchOnline(cb){ return watch(() => list("online").map(o => ({ id: o.id, nick: o.nick, avatar: o.avatar, title: o.title, lastSeen: o.ts })), cb); }
