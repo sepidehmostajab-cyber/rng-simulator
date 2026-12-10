@@ -1650,6 +1650,8 @@ const UPCOMINGS=[
   {v:9,name:"REPORT SYSTEM",desc:"Report players from their profile. Owners get a Report Tab.",at:REPORTS_AT,comp:1000,auto:true},
   {v:10,name:"EDE!!!!, HOLY, CRAFTER & 50 MACHINES",desc:"Two new rarities better than Undiscovered, the Crafter, 50 new machines, new item shapes and the Co-Owner Panel.",at:NEW_AT,comp:1000,auto:true},
   {v:11,name:"PETS, CHAT, 5 RARITIES & 500 MACHINES",desc:"Spin Pets, Global Chat, custom profile pictures, Cosmic to ABTINIUM, 500 machines, better rebirths, the return of pity and Turbo Auto Spin.",at:U11_AT,comp:1000,auto:true},
+  // No exact time: any time on Saturday or Sunday. Countdown to Saturday, then "any moment" until Monday 00:00 (Swedish time).
+  {v:12,name:"RNG SIMULATOR ON CRAZYGAMES",desc:"The game is being sent to CrazyGames! CrazyGames checks every game first, so it can take a few days before it shows up there.",from:Date.UTC(2026,11,11,23,0,0),at:Date.UTC(2026,11,13,23,0,0),comp:1000,weekend:true},
 ];
 let UPCOMING=null;
 function pickUpcoming(){ GAME_VERSION=liveVersion(); UPCOMING=UPCOMINGS.find(u=>u.v>GAME_VERSION)||null; }
@@ -1671,6 +1673,13 @@ function renderUpNext(){
   const u=upcomingState(), el=$("upNext"); if(!el) return;
   if(!u){ el.innerHTML=""; return; }
   const when=new Date(UPCOMING.at).toLocaleString([], {weekday:"long",hour:"2-digit",minute:"2-digit"});
+  if(UPCOMING.weekend && !u.late){
+    const toSat=UPCOMING.from-net.serverNowSync();
+    el.innerHTML = toSat>0
+      ? `<div class="upnext"><div class="muted">Coming soon</div><h2>🎮 ${esc(UPCOMING.name)}</h2><p class="muted" style="margin:4px 0 0">${esc(UPCOMING.desc)}</p><div class="cd">${cdText(toSat)}</div><div class="muted">Coming Saturday–Sunday (no exact time)</div></div>`
+      : `<div class="upnext"><div class="muted">Coming soon</div><h2>🎮 ${esc(UPCOMING.name)}</h2><p class="muted" style="margin:4px 0 0">${esc(UPCOMING.desc)}</p><div class="cd">IT'S THE WEEKEND!</div><div class="muted">Coming any moment today or tomorrow. Weekend ends in ${cdText(u.left)}</div></div>`;
+    return;
+  }
   el.innerHTML = u.late
     ? `<div class="upnext late"><div class="muted">Coming soon</div><h2>🔜 ${esc(UPCOMING.name)}</h2><div class="cd">Sorry, the owner forgot to publish. Sadly it's delayed until tomorrow or later.</div><p style="margin:0">Here's <b>${fmt(UPCOMING.comp)}</b> for your patience! ${S&&S.delayPaid&&S.delayPaid.includes(UPCOMING.v)?"(already added to your money ✓)":""}</p></div>`
     : `<div class="upnext"><div class="muted">Coming soon</div><h2>🔜 ${esc(UPCOMING.name)}</h2><p class="muted" style="margin:4px 0 0">${esc(UPCOMING.desc)}</p><div class="cd">${cdText(u.left)}</div><div class="muted">Arrives ${esc(when)}</div></div>`;
