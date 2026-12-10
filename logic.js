@@ -441,7 +441,7 @@ function craft(s,a,b,now){
 }
 
 /* ---------- Spin Pets ---------- */
-const PET_UNLOCK=1e9, PET_SPIN=1e6, PET_SLOTS=3, TURBO_COSTS=[2.5e7,5e7,1e8,2e8,4e8,8e8,1.6e9,3.2e9,6.4e9,1.28e10], TURBO_COST=2.5e7, TURBO2_COST=5e7, TRADE_COOLDOWN=60000;
+const PET_UNLOCK=1e9, PET_SPIN=1e6, PET_SLOTS=3, TURBO_COSTS=[2.5e7,5e7,1e8], TURBO_MAX=3, TURBO_OLD=[2.5e7,5e7,1e8,2e8,4e8,8e8,1.6e9,3.2e9,6.4e9,1.28e10], TURBO_COST=2.5e7, TURBO2_COST=5e7, TRADE_COOLDOWN=60000;
 const PET_NAMES=[
   [["Rat","🐀"],["Pigeon","🐦"],["Frog","🐸"],["Snail","🐌"]],
   [["Cat","🐱"],["Dog","🐶"],["Bunny","🐰"],["Duck","🦆"]],
@@ -477,12 +477,14 @@ function equipPet(s,id){ s.equip=s.equip||[]; const have=(s.pets||{})[id]||0, us
 function unequipPet(s,id){ const i=(s.equip||[]).indexOf(id); if(i<0) return false; s.equip.splice(i,1); return true; }
 function sellPet(s,id,q){ const have=(s.pets||{})[id]||0, used=(s.equip||[]).filter(x=>x===id).length, can=Math.min(q,have-used);
   if(can<=0) return 0; s.pets[id]-=can; if(!s.pets[id]) delete s.pets[id]; const g=PETS[id].price*can; s.money+=g; s.stats.earned+=g; return g; }
-// Turbo I to Turbo X: I = 200% speed, II = 300%, III to X = 300% and several spins at once (III = 3 ... X = 10)
-const turboLv = s => s.turboLv!=null ? s.turboLv : (s.turbo2?2:s.turbo?1:0);
+// Turbo I to Turbo III: I = 200% speed, II = 300%, III = 300% and 3 spins at once (Turbo IV to X were removed in 11.1)
+const turboLv = s => Math.min(TURBO_MAX, s.turboLv!=null ? s.turboLv : (s.turbo2?2:s.turbo?1:0));
+// Players who bought Turbo IV to X get that money back once
+function turboRefund(s){ if(s.turboLv==null||s.turboLv<=TURBO_MAX) return 0; let r=0; for(let i=TURBO_MAX;i<s.turboLv;i++) r+=TURBO_OLD[i]; s.money+=r; s.turboLv=TURBO_MAX; return r; }
 function buyTurbo2(s){ return buyTurbo(s); }
 const maxSpeed = s => turboLv(s)>=2 ? 300 : turboLv(s)===1 ? 200 : 100;
 const turboBatch = s => turboLv(s)>=3 ? turboLv(s) : 1;
-function buyTurbo(s){ const lv=turboLv(s); if(lv>=10) return {ok:false,reason:"max"}; const c=TURBO_COSTS[lv]; if(s.money<c) return {ok:false,reason:"money"}; s.money-=c; s.turboLv=lv+1; s.turbo=true; if(s.turboLv>=2) s.turbo2=true; return {ok:true,level:s.turboLv}; }
+function buyTurbo(s){ const lv=turboLv(s); if(lv>=TURBO_MAX) return {ok:false,reason:"max"}; const c=TURBO_COSTS[lv]; if(s.money<c) return {ok:false,reason:"money"}; s.money-=c; s.turboLv=lv+1; s.turbo=true; if(s.turboLv>=2) s.turbo2=true; return {ok:true,level:s.turboLv}; }
 
 /* owner commands sent to a player's inbox */
 function applyCmd(s,c,now){
@@ -520,6 +522,6 @@ return {TIERS,ITEMS,BY_TIER,MACHINES,ACH,DAILY,COLL_MILESTONES,PITY_SPINS,tierDi
   luckBonus,effLuck,boostMult,canAfford,fmt,oneIn,setRand,addItem,dayKey,REBIRTH_LUCK,baseOdds,WORLD,setWorld,applyCmd,unlockAll,
   escrowStart,escrowAdd,escrowRemove,escrowMoney,escrowReturn,escrowFinish,validOffer,offerValue,
   FEATURES,setFeatures,maxRollTier,machineOpen,rbLuck,rbMoney,
-  PETS,PET_UNLOCK,PET_SPIN,PET_SLOTS,TURBO_COST,TURBO2_COST,TURBO_COSTS,turboLv,turboBatch,buyTurbo2,maxSpeed,TRADE_COOLDOWN,petLuck,petMoney,unlockPets,petDist,spinPet,equipPet,unequipPet,sellPet,buyTurbo,unlockCrafter,craft,craftable,CRAFTER_UNLOCK,CRAFT_COST,NEW_SHAPES};
+  PETS,PET_UNLOCK,PET_SPIN,PET_SLOTS,TURBO_COST,TURBO2_COST,TURBO_COSTS,TURBO_MAX,turboRefund,turboLv,turboBatch,buyTurbo2,maxSpeed,TRADE_COOLDOWN,petLuck,petMoney,unlockPets,petDist,spinPet,equipPet,unequipPet,sellPet,buyTurbo,unlockCrafter,craft,craftable,CRAFTER_UNLOCK,CRAFT_COST,NEW_SHAPES};
 })();
 if (typeof module!=="undefined") module.exports=G;

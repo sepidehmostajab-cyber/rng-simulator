@@ -566,11 +566,11 @@ const ROMAN=["","I","II","III","IV","V","VI","VII","VIII","IX","X"];
 function turboInfo(lv){ return lv===0?"no Turbo":"Turbo "+ROMAN[lv]+" · "+(lv>=2?300:200)+"% speed"+(lv>=3?" · "+lv+" spins at once":""); }
 function renderSpeed(){ $("sSpeed").max=G.maxSpeed(S);
   const lv=G.turboLv(S); $("turbo2Row").hidden=true; $("turboRow").hidden=!G.FEATURES.u11;
-  $("turboTxt").textContent=lv?"You have "+turboInfo(lv):"Buy Turbo to spin faster. 10 levels: Turbo I to Turbo X.";
-  $("turboOn").hidden=lv<10; $("turboBuy").hidden=lv>=10;
-  if(lv<10){ const c=G.TURBO_COSTS[lv]; $("turboBuy").textContent="Buy Turbo "+ROMAN[lv+1]+" · "+fmt(c); $("turboBuy").disabled=S.money<c; $("turboBuy").title=turboInfo(lv+1); }
+  $("turboTxt").textContent=lv?"You have "+turboInfo(lv):"Buy Turbo to spin faster. 3 levels: Turbo I to Turbo III.";
+  $("turboOn").hidden=lv<G.TURBO_MAX; $("turboBuy").hidden=lv>=G.TURBO_MAX;
+  if(lv<G.TURBO_MAX){ const c=G.TURBO_COSTS[lv]; $("turboBuy").textContent="Buy Turbo "+ROMAN[lv+1]+" · "+fmt(c); $("turboBuy").disabled=S.money<c; $("turboBuy").title=turboInfo(lv+1); }
   const v=Math.min(S.settings.autoSpeed??50,G.maxSpeed(S)); $("sSpeed").value=v; $("sSpeedVal").textContent=v+"%"; $("sPopRow").hidden=v<70; $("sPop").checked=!!S.settings.rarityPop; $("sAnti").checked=!!S.settings.antiStop; }
-$("turboBuy").addEventListener("click",()=>{ const r=G.buyTurbo(S); if(r.ok){ sfx("win",Math.min(11,5+r.level)); toast("<b>⚡ Turbo "+ROMAN[r.level]+" unlocked!</b> "+turboInfo(r.level)); if(r.level>=2&&(S.settings.autoSpeed??50)<G.maxSpeed(S)) S.settings.autoSpeed=G.maxSpeed(S); save(); cloudSave(true); renderTop(); renderSpeed(); } else toast(r.reason==="max"?"You already have Turbo X!":"Not enough money."); });
+$("turboBuy").addEventListener("click",()=>{ const r=G.buyTurbo(S); if(r.ok){ sfx("win",Math.min(11,5+r.level)); toast("<b>⚡ Turbo "+ROMAN[r.level]+" unlocked!</b> "+turboInfo(r.level)); if(r.level>=2&&(S.settings.autoSpeed??50)<G.maxSpeed(S)) S.settings.autoSpeed=G.maxSpeed(S); save(); cloudSave(true); renderTop(); renderSpeed(); } else toast(r.reason==="max"?"You already have Turbo III, the max!":"Not enough money."); });
 $("sAnti").addEventListener("change",e=>{
   if(!e.target.checked){ S.settings.antiStop=false; save(); toast("Anti-Stop is off. Auto Spin will stop and show big popups again."); return; }
   e.target.checked=false;
@@ -654,6 +654,7 @@ $("wNick").addEventListener("input",()=>{ const v=$("wNick").value.trim(); const
 });
 
 function boot(){
+  const tr=G.turboRefund(S); if(tr>0){ save(); setTimeout(()=>toast("<b>⚡ Turbo IV to X were removed</b> (too laggy). Turbo III is the max now, and you got "+fmt(tr)+" back!"),1500); }
   applySettings(); startOnline(); checkRules();
   const h=location.hash.slice(1); view=VIEWS.some(v=>v[0]===h)?h:"spin";
   renderTop(); go(view);
@@ -1622,7 +1623,7 @@ const U11_AT=Date.UTC(2026,11,9,8,50,0);   // 09:50 Stockholm time on Dec 9
 const u11Live=()=>!!net && net.serverNowSync()>=U11_AT;
 function liveVersion(){ return u11Live()?11:newLive()?10:reportsLive()?9:8; }
 const UPDATES=[
-  {v:11,label:"Update 11.1",date:"Dec 10, 2026",items:[["B","Making a new account said \"Check your internet\" even when the internet was fine"],["B","The game got super laggy when many players were online"],["N","Saves, online players and global announcements now use the Realtime Database, so the server doesn't get full every day"],["N","Fewer big effects (confetti and shaking) from other players' announcements, so the game stays smooth"]]},
+  {v:11,label:"Update 11.1",date:"Dec 10, 2026",items:[["B","Making a new account said \"Check your internet\" even when the internet was fine"],["B","The game got super laggy when many players were online"],["N","Saves, online players and global announcements now use the Realtime Database, so the server doesn't get full every day"],["N","Fewer big effects (confetti and shaking) from other players' announcements, so the game stays smooth"],["R","Turbo IV to Turbo X (too laggy). Turbo III is now the max. If you bought Turbo IV or higher, you got all that money back!"]]},
   {v:11,date:"Dec 9, 2026",items:[["N","5 new rarities better than Holy: Cosmic, Infinity, Omega, GODLY and ABTINIUM"],["N","500 new machines (#101 to #600), from THE IMPOSSIBLE 2 up to THE ABTINIUM"],["N","Spin Pets tab: unlock for $1B, spin pets, equip 3 for extra luck and money"],["N","Global Chat tab"],["N","Custom profile picture and banner"],["N","Rebirths are better: x2 luck per rebirth, +25% sell money per rebirth, and you keep some machines"],["N","Turbo I to Turbo X (Settings → Auto Spin): Turbo I = 200% speed, Turbo II = 300%, Turbo III to X = several spins at once (up to 10)"],["N","Global announcements are only sent for items that are rare on your machine (max 1 every 20 seconds), so the server doesn't get full"],["N","Anti-Stop now works in the Crafter too"],["N","Pity is back! After 150 spins on a machine without its pity rarity, your next spin is guaranteed (for example EDE!!!! on THE BEYOND)"],["N","Trade cooldown: 1 minute between trades"],["R","Co-Owner Panel (edith is no longer co-owner)"]]},
   {v:10,label:"Update 10.2",date:"Dec 8, 2026",items:[["N","New song in Settings: 5. Food ASMR (GONE WRONG) 🍔"]]},
   {v:10,label:"Update 10.1",date:"Dec 8, 2026",items:[["N","Owners are no longer shown on the leaderboards, so it's fair for everyone"]]},
