@@ -118,8 +118,8 @@ export async function searchNick(prefix){
   const q = query(collection(db, "users"), orderBy("nickLower"), where("nickLower", ">=", p), where("nickLower", "<=", p + ""), limit(20));
   return (await getDocs(q)).docs.map(d => norm(d.id, d.data()));
 }
-export async function leaderboard(field){
-  const q = query(collection(db, "users"), orderBy(field, "desc"), limit(55));
+export async function leaderboard(field, n = 55){
+  const q = query(collection(db, "users"), orderBy(field, "desc"), limit(n));
   return (await getDocs(q)).docs.map(d => norm(d.id, d.data()));
 }
 
@@ -137,15 +137,17 @@ export async function announce(a){
   }
   await addDoc(collection(db, "announcements"), { ...a, uid, at: serverTimestamp() });
 }
-export function watchAnnouncements(cb){
-  let fs = [], rt = [], gotFs = false, gotRt = !RT;
+export function watchAnnouncements(cb, opts = {}){
+  // opts.msgsOnly (CrazyGames version): only owner messages, no rare-find announcements
+  const useRT = RT && !opts.msgsOnly;
+  let fs = [], rt = [], gotFs = false, gotRt = !useRT;
   setTimeout(() => { gotFs = gotRt = true; fire(); }, 6000);
   const fire = () => gotFs && gotRt && cb(fs.concat(rt).sort((x, y) => (y.at || 0) - (x.at || 0)).slice(0, 40));
-  const q = query(collection(db, "announcements"), orderBy("at", "desc"), limit(RT ? 10 : 40));
+  const q = query(collection(db, "announcements"), orderBy("at", "desc"), limit(opts.msgsOnly ? 5 : RT ? 10 : 40));
   const u1 = onSnapshot(q, snap => { fs = snap.docs.map(d => norm(d.id, d.data({ serverTimestamps: "estimate" }))); gotFs = true; fire(); }, () => { gotFs = true; fire(); });
   let u2 = () => {};
-  if (RT) u2 = ronValue(rquery(rref(RT, "ann"), rlimitToLast(40)), s => { const out = []; s.forEach(c => { out.push({ id: "r" + c.key, ...c.val() }); }); rt = out; gotRt = true; fire(); }, () => { gotRt = true; fire(); });
-  if (RT) setTimeout(() => pruneOld("ann", 3600000), 15000);
+  if (useRT) u2 = ronValue(rquery(rref(RT, "ann"), rlimitToLast(40)), s => { const out = []; s.forEach(c => { out.push({ id: "r" + c.key, ...c.val() }); }); rt = out; gotRt = true; fire(); }, () => { gotRt = true; fire(); });
+  if (useRT) setTimeout(() => pruneOld("ann", 3600000), 15000);
   return () => { u1(); u2(); };
 }
 async function pruneOld(path, age, field = "ts"){

@@ -46,7 +46,7 @@
       ],
       "$id": {
         ".write": "auth != null && ((!data.exists() && newData.child('uid').val() === auth.uid) || (!newData.exists() && data.child('at').val() < now - 3600000))",
-        ".validate": "newData.hasChildren(['uid','nick','tier','at']) && newData.child('nick').isString() && newData.child('nick').val().length <= 16 && newData.child('tier').isNumber() && newData.child('tier').val() >= 4 && newData.child('tier').val() <= 16 && newData.child('at').val() === now && (!root.child('annLast/' + auth.uid).exists() || root.child('annLast/' + auth.uid).val() <= now - 2000)"
+        ".validate": "newData.hasChildren(['uid','nick','tier','at']) && newData.child('nick').isString() && newData.child('nick').val().length <= 16 && newData.child('tier').isNumber() && newData.child('tier').val() >= 4 && newData.child('tier').val() <= 40 && newData.child('at').val() === now && (!root.child('annLast/' + auth.uid).exists() || root.child('annLast/' + auth.uid).val() <= now - 2000)"
       }
     },
     "annLast": {

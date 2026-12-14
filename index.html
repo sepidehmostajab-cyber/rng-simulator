@@ -34,6 +34,74 @@ button{cursor:pointer}
 .btn.acc{background:linear-gradient(135deg,var(--acc),var(--acc2));border:0;color:#fff;box-shadow:0 0 22px color-mix(in srgb,var(--acc) 55%,transparent)}
 .btn.green{background:linear-gradient(135deg,#2bd96b,#13a84d);border:0;color:#041a0c;box-shadow:0 0 20px #2bd96b66}
 .btn.red{background:linear-gradient(135deg,#ff4458,#c41c33);border:0;color:#fff;box-shadow:0 0 18px #ff445866}
+.shopTop{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:16px}
+.shopTimer{font:700 18px "Chakra Petch",sans-serif;padding:8px 14px;border-radius:999px;background:var(--panel2);border:1px solid var(--line)}
+.sodaGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}
+.soda{position:relative;padding:16px;border-radius:18px;background:var(--panel);border:2px solid var(--sc);box-shadow:0 0 22px color-mix(in srgb,var(--sc) 35%,transparent);text-align:center;display:grid;gap:6px;justify-items:center}
+.soda h3{margin:2px 0 0;font-size:19px;color:var(--sc)}
+.soda .left{position:absolute;top:10px;right:12px;font:700 12px "Chakra Petch",sans-serif;padding:3px 9px;border-radius:999px;background:#0008}
+.soda.out{opacity:.45;filter:grayscale(.6)}
+.soda.mies{border-color:transparent;background:linear-gradient(var(--panel),var(--panel)) padding-box,conic-gradient(#ff00ff,#00ffff,#ffff00,#ff0080,#ff00ff) border-box;animation:miesGlow 3s linear infinite}
+@keyframes miesGlow{50%{box-shadow:0 0 40px #ff00ff99}}
+.soda.mies h3{background:linear-gradient(90deg,#ff00ff,#00ffff,#ffff00,#ff00ff);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:rb 2s linear infinite}
+.myS{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
+.myS .chip{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:14px;background:var(--panel2);border:1px solid var(--line)}
+.bnPick{display:grid;grid-template-columns:repeat(auto-fill,minmax(105px,1fr));gap:8px;margin-top:10px}
+.bnPick button{height:46px;border-radius:12px;border:2px solid var(--line);cursor:pointer;position:relative;font:700 12px "Chakra Petch",sans-serif;color:#fff;text-shadow:0 1px 3px #000;display:flex;align-items:flex-end;padding:6px 8px}
+.bnPick button[aria-pressed="true"]{border-color:#fff;box-shadow:0 0 0 3px var(--acc)}
+.bnPick button.locked,.avs button.locked{filter:grayscale(1) brightness(.5);cursor:not-allowed}
+.bnPick button.locked::after,.avs button.locked::after{content:"🔒";position:absolute;inset:0;display:grid;place-items:center;font-size:20px}
+.avs button{position:relative}
+.sleepBar{margin:0 0 16px;padding:14px 18px;border-radius:16px;background:linear-gradient(135deg,#14203f,#2a1650);border:1px solid #6c7bff66;box-shadow:0 0 24px #4b5bff33;line-height:1.5}
+.sleepBar b{color:#b9c4ff}
+#nav button.zz{opacity:.45;filter:grayscale(.7)}
+/* ---- Update 12: levels, goal bar, game feel ---- */
+.lvl{display:flex;align-items:center;gap:8px;padding:5px 12px 5px 6px;border-radius:999px;background:var(--panel2);border:1px solid var(--line);min-width:150px}
+.lvl .lvb{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:conic-gradient(#ffd54a var(--p,0%),#3a2a5c 0);font:700 15px "Chakra Petch",sans-serif;color:#fff;position:relative}
+.lvl .lvb::before{content:"";position:absolute;inset:4px;border-radius:50%;background:#1a0e30}
+.lvl .lvb span{position:relative}
+.lvl .xpt{display:grid;line-height:1.15}.lvl .xpt b{font-size:13px;color:#ffd54a}.lvl .xpt small{font-size:11.5px;color:var(--soft)}
+.lvl.pop{animation:lvPop .7s cubic-bezier(.2,1.6,.4,1)}@keyframes lvPop{40%{transform:scale(1.25)}}
+.goal{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:8px 0 2px;padding:9px 14px;border-radius:14px;background:linear-gradient(90deg,#2a1450,#1a0e30);border:1px solid #ffd54a55}
+.goal .gt{font-weight:700}.goal .gt b{color:#ffd54a}
+.goal .gbar{flex:1;min-width:120px;height:10px;border-radius:99px;background:#0006;overflow:hidden}.goal .gbar i{display:block;height:100%;background:linear-gradient(90deg,#ffd54a,#ff9f1c);border-radius:99px;transition:width .5s}
+.goal .gnum{font:700 13px "Chakra Petch",sans-serif;color:var(--soft)}
+.nextUnlock{font:700 12px "Chakra Petch",sans-serif;color:var(--soft);padding:6px 10px;border-radius:999px;border:1px dashed var(--line);align-self:center;white-space:nowrap}
+#nav button.newTab{animation:newTab 1.4s ease-in-out 4;border-radius:10px}@keyframes newTab{50%{box-shadow:0 0 0 3px #ffd54a,0 0 18px #ffd54a}}
+.lvOvl .modal{text-align:center;width:min(100%,460px)}
+.lvOvl h1{font-size:clamp(34px,7vw,54px);margin:4px 0;background:linear-gradient(180deg,#fff,#ffd54a 60%,#ff9f1c);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 16px #ffd54a88)}
+.lvOvl .star{font-size:54px;animation:lvSpin 1.2s cubic-bezier(.2,1.6,.4,1)}@keyframes lvSpin{from{transform:scale(0) rotate(-180deg)}}
+.lvUn{display:grid;gap:10px;margin:14px 0;text-align:left}
+.lvUn div{padding:12px 14px;border-radius:14px;background:var(--panel2);border:1px solid #ffd54a55;line-height:1.45}
+.lvUn b{color:#ffd54a}
+.cab .bulbs{position:absolute;inset:5px;border-radius:24px;pointer-events:none;
+  background:radial-gradient(circle,#ffe58a 0 2.6px,transparent 3.6px) 0 0/22px 22px repeat-x,radial-gradient(circle,#ffe58a 0 2.6px,transparent 3.6px) 0 100%/22px 22px repeat-x,
+  radial-gradient(circle,#ffe58a 0 2.6px,transparent 3.6px) 0 0/22px 22px repeat-y,radial-gradient(circle,#ffe58a 0 2.6px,transparent 3.6px) 100% 0/22px 22px repeat-y;
+  opacity:.75;filter:drop-shadow(0 0 4px #ffd54a);animation:bulbs 2.4s linear infinite}
+@keyframes bulbs{to{background-position:22px 0,-22px 100%,0 -22px,100% 22px}}
+.stage.charging .slot{animation:charge .9s ease-in infinite}@keyframes charge{50%{transform:scale(1.05)}}
+.burst{position:absolute;left:50%;top:50%;width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%;border:6px solid var(--bc,#fff);opacity:0;pointer-events:none;z-index:3}
+.burst.go{animation:burst .8s ease-out}@keyframes burst{0%{opacity:.9;transform:scale(.3)}100%{opacity:0;transform:scale(9)}}
+.tierTag{display:inline-block;margin-bottom:6px;padding:4px 14px;border-radius:999px;font:700 clamp(14px,2.2vw,20px) "Chakra Petch",sans-serif;letter-spacing:.12em;color:#000;background:var(--tc);box-shadow:0 0 22px var(--tc);animation:tagIn .45s cubic-bezier(.2,1.7,.4,1)}
+@keyframes tagIn{from{transform:scale(0)}}
+.coinFly{position:fixed;z-index:80;font-size:22px;pointer-events:none;transition:transform .8s cubic-bezier(.5,-.3,.7,1),opacity .8s}
+.money.bump{animation:mBump .4s}@keyframes mBump{50%{transform:scale(1.18);color:#fff}}
+details.panel>summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center}
+details.panel>summary::-webkit-details-marker{display:none}
+details.panel>summary::after{content:"▾";color:var(--soft)}details.panel[open]>summary::after{content:"▴"}
+details.panel>summary h3{margin:0}
+.lockBtn{opacity:.55}
+.panel.danger{border:2px solid #ff3d5a88;background:linear-gradient(180deg,#2a0b16,var(--panel))}
+.bigWarn h2{color:#ff3d5a;font-size:clamp(26px,5vw,36px);margin:0 0 8px;text-align:center}
+.bigWarn .wbox{padding:12px 14px;border-radius:14px;background:#3a0c18;border:1px solid #ff3d5a77;margin:10px 0;line-height:1.5}
+#nav button.lvLocked{opacity:.5}
+.nogamble{text-align:center;font:700 12px "Chakra Petch",sans-serif;letter-spacing:.06em;color:var(--soft);margin:8px 0 2px;opacity:.85}
+.btn.yellow{background:linear-gradient(135deg,#ffd43b,#f2a900);border:0;color:#2a1c00;box-shadow:0 0 18px #ffd43b66}
+.tutBox{position:fixed;right:18px;bottom:18px;z-index:66;width:min(94vw,440px);padding:16px 18px;border-radius:18px;background:var(--panel2);border:2px solid #2bd96b;box-shadow:0 0 34px #2bd96b77;animation:tin .3s;font-size:17px}
+.tutStep{font:700 13px "Chakra Petch",sans-serif;color:#2bd96b;letter-spacing:.08em;margin-bottom:6px}
+.tutBtns{display:flex;justify-content:space-between;gap:8px;margin-top:12px}
+.tutHi{position:relative;z-index:21;outline:4px solid #2bd96b!important;outline-offset:3px;border-radius:12px;animation:tutPulse 1s ease-in-out infinite}
+@keyframes tutPulse{50%{outline-color:#2bd96b33;box-shadow:0 0 28px #2bd96b}}
 .btn.blue{background:linear-gradient(135deg,#3a7bff,#2152d6);border:0;color:#fff;box-shadow:0 0 18px #3a7bff66}
 .btn.sm{min-height:36px;padding:6px 12px;font-size:14px;border-radius:10px}
 .panel{background:linear-gradient(180deg,var(--panel),var(--bg2));border:1px solid var(--line);border-radius:20px;padding:18px}
@@ -46,6 +114,29 @@ textarea{width:100%;font:13px/1.4 ui-monospace,monospace;min-height:90px}
 .t13 .tname,.tname.t13{background:linear-gradient(90deg,#c86bff,#000,#c86bff,#ff4fd8);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:rb 2.5s linear infinite;text-shadow:none}
 .t14 .tname,.tname.t14{background:linear-gradient(90deg,#8a96a3,#fff,#8a96a3);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:rb 2s linear infinite}
 .t15 .tname,.tname.t15{color:#ffb347;text-shadow:0 0 8px #ff4d1c,0 0 18px #ff9f1c}
+.t17{--tc:#ff6ec7}.t18{--tc:#00e5ff}.t19{--tc:#ffd700}.t20{--tc:#9d4dff}.t21{--tc:#ff3d00}.t22{--tc:#bfe9ff}.t23{--tc:#b0ff3b}.t24{--tc:#7a5cff}.t25{--tc:#ff2fa0}.t26{--tc:#f5f5f5}.t27{--tc:#ff00ff}
+.t22 .tname,.tname.t22{color:#e8f8ff;text-shadow:0 0 8px #7fd3ff,0 0 2px #fff}
+.t22 .tname::after,.tname.t22::after{content:" ⛷️"}
+.t26 .tname,.tname.t26{color:#fff;text-shadow:0 0 10px #fff,0 0 20px #aaa}
+.t27 .tname,.tname.t27{background:linear-gradient(90deg,#ff00ff,#00ffff,#ffff00,#ff0080,#ff00ff);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:rb 1.2s linear infinite;filter:drop-shadow(0 0 8px #ff00ff)}
+.blackout.b17,.blackout.b18,.blackout.b19,.blackout.b20,.blackout.b21,.blackout.b23,.blackout.b24,.blackout.b25{background:radial-gradient(circle,#1c0630,#000)}
+.blackout.b17 .msg{color:#ff6ec7}.blackout.b18 .msg{color:#00e5ff}.blackout.b19 .msg{color:#ffd700}.blackout.b20 .msg{color:#b48bff}.blackout.b21 .msg{color:#ff6a3d}.blackout.b23 .msg{color:#b0ff3b}.blackout.b24 .msg{color:#9b85ff}.blackout.b25 .msg{color:#ff2fa0}
+.blackout.b22{background:linear-gradient(180deg,#bfe9ff,#3a6ea5 70%,#0b1830)}.blackout.b22 .msg{color:#fff;text-shadow:0 0 18px #7fd3ff}
+.blackout.b26{background:radial-gradient(circle,#555,#000)}.blackout.b26 .msg{color:#fff;text-shadow:0 0 30px #fff}
+.blackout.b27{background:radial-gradient(circle at 50% 50%,#2c0047 0%,#0a0014 55%,#000 100%);overflow:hidden}
+.blackout.b27::before{content:"";position:absolute;left:50%;top:50%;width:170vmax;height:170vmax;margin:-85vmax 0 0 -85vmax;background:repeating-conic-gradient(from 0deg,rgba(255,0,255,.45) 0deg 6deg,rgba(0,255,255,.35) 6deg 12deg,rgba(255,240,0,.35) 12deg 18deg,transparent 18deg 30deg);-webkit-mask:radial-gradient(circle,#000 4%,transparent 48%);mask:radial-gradient(circle,#000 4%,transparent 48%);opacity:0;transition:opacity 2.4s;animation:spinbg 16s linear infinite}
+.blackout.b27::after{content:"";position:absolute;left:50%;top:50%;width:62vmin;height:62vmin;margin:-31vmin 0 0 -31vmin;border-radius:50%;background:conic-gradient(#ff00ff,#00ffff,#ffff00,#ff0080,#ff00ff);-webkit-mask:radial-gradient(circle,transparent 63%,#000 64%,#000 67%,transparent 68%);mask:radial-gradient(circle,transparent 63%,#000 64%,#000 67%,transparent 68%);filter:drop-shadow(0 0 22px #ff00ff);opacity:0;transform:scale(.2);transition:opacity 1.2s,transform 1.6s cubic-bezier(.2,1.4,.4,1)}
+.blackout.b27.go::before{opacity:1}.blackout.b27.go::after{opacity:1;transform:scale(1);animation:miesRing 6s linear infinite}
+@keyframes miesRing{to{transform:scale(1) rotate(1turn)}}
+.blackout.b27 .msg{position:relative;z-index:1;color:#fff;opacity:1}
+.mies{font:700 clamp(40px,9vw,120px) "Chakra Petch",sans-serif;letter-spacing:.02em;white-space:nowrap;animation:miesHue 4s linear infinite}
+@media (max-aspect-ratio:1/1){.mies{font-size:6.4vw}}  /* tall/narrow screens: MIESKOOOOO!!!! fits */
+.mies span{display:inline-block;opacity:0;color:hsl(calc(var(--i)*26),100%,66%);text-shadow:0 0 18px hsl(calc(var(--i)*26),100%,60%),0 4px 0 #2a003f;transform:translateY(-120px) scale(2.2) rotate(-12deg);animation:miesDrop .55s cubic-bezier(.2,1.7,.4,1) forwards;animation-delay:calc(1.2s + var(--i)*.16s)}
+@keyframes miesDrop{to{opacity:1;transform:none}}
+@keyframes miesHue{to{filter:hue-rotate(360deg)}}
+.miesSub{margin-top:18px;font:700 clamp(16px,2.6vw,28px) "Chakra Petch",sans-serif;letter-spacing:.14em;color:#fff;text-shadow:0 0 16px #ff00ff;opacity:0;animation:miesFade 1.4s ease forwards;animation-delay:4.2s}
+@keyframes miesFade{to{opacity:1}}
+.reveal.t27 .card{border:3px solid transparent;background:linear-gradient(#150626,#150626) padding-box,conic-gradient(#ff00ff,#00ffff,#ffff00,#ff0080,#ff00ff) border-box;box-shadow:0 0 60px #ff00ff88,0 0 120px #00ffff44}
 .t16 .tname,.tname.t16{background:linear-gradient(90deg,#00ffa3,#ffd54a,#00ffa3,#fff);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:rb 2s linear infinite;filter:drop-shadow(0 0 6px #00ffa3)}
 .t10 .tname,.tname.t10{color:#ff1f3d;text-shadow:2px 0 #000,-2px 0 #ff1f3d80;animation:glt 1.2s steps(2) infinite}
 @keyframes glt{0%,90%{transform:none}92%{transform:translate(2px,-1px) skewX(-8deg)}96%{transform:translate(-2px,1px)}}
@@ -75,6 +166,7 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
   <div class="bar">
     <span class="logo disp">RNG SIMULATOR</span>
     <div class="who"><span id="tbAvatar"></span><div><b id="tbNick">—</b><small id="tbTitle"></small></div></div>
+    <div class="lvl" id="tbLvl" title="Your level. Get XP by spinning, selling, daily rewards, playing and finding new items."><div class="lvb" id="lvRing"><span id="lvNum">1</span></div><div class="xpt"><b>LEVEL <span id="lvNum2">1</span></b><small id="xpTxt">0 / 15 XP</small></div></div>
     <span class="pill" id="tbOnline"><span class="on yes"></span>— online</span>
     <span class="pill" id="tbLuck" title="Your luck bonus from rebirths, collection and boosts">Luck x1</span>
     <span class="pill" id="tbFree">10 free spins</span>
@@ -85,9 +177,11 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
   </div>
   <nav id="nav"></nav>
   <div class="evbar" id="evBar" hidden></div>
+  <div class="goal" id="goalBar" hidden></div>
 </div></header>
 
 <main class="wrap" id="main" style="padding-top:18px;padding-bottom:60px">
+<div class="sleepBar" id="sleepBar" hidden></div>
 
 <!-- SPIN -->
 <style>
@@ -154,6 +248,7 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
   <div class="spin-grid">
     <div>
       <div class="cab" id="cab">
+        <div class="bulbs" aria-hidden="true"></div>
         <div class="cab-head">
           <div><h2 id="mName">Classic</h2><div class="muted" id="mSub"></div></div>
           <div class="cab-sel">
@@ -164,13 +259,14 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
         </div>
         <div class="stage" id="stage">
           <div class="orbit" id="orbit"></div>
-          <div class="rpop" id="rarPop" hidden></div>
-          <div class="slot" id="slot"><div class="nm disp">Press SPIN</div><div class="meta">Classic is always free! Save up to unlock better machines.</div></div>
+          <div class="rpop" id="rarPop" hidden></div><div class="burst" id="burst"></div>
+          <div class="slot" id="slot"><div class="nm disp">Press SPIN!</div><div class="meta">It's free!</div></div>
         </div>
         <div class="cab-foot">
           <button class="btn acc" id="spinBtn">SPIN</button>
           <button class="btn" id="autoBtn">Auto Spin</button>
         </div>
+        <div class="nogamble">🚫💰 NON-GAMBLING · No real money, just for fun!</div>
         <div class="cab-stats" id="cabStats"></div>
         <div class="emerg" id="emerg">
           <b>Out of money?</b> You have no items, no free spins and can't afford the Classic machine. Take a free emergency spin on Classic.
@@ -184,22 +280,21 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
         <div class="bar-track"><div class="bar-fill" id="pityFill" style="width:0"></div></div>
         <p class="muted" id="pityTxt" style="margin:8px 0 0;font-size:14px"></p>
       </div>
-      <div class="panel">
+      <div class="panel" id="fsBox">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h3 style="margin:0">Free spins: <span id="fsCount">0</span></h3><input type="checkbox" class="switch" id="useFree" aria-label="Use free spins"></div>
         <p class="muted" id="fsTxt" style="margin:8px 0 0;font-size:14px"></p>
       </div>
-      <div class="panel">
-        <h3>Auto Spin settings</h3>
-        <label class="muted" for="stopSel" style="font-size:14px">Stop when I get</label>
+      <details class="panel" id="autoBox">
+        <summary><h3>⚙️ Auto Spin settings</h3></summary>
+        <label class="muted" for="stopSel" style="font-size:14px;display:block;margin-top:10px">Stop when I get</label>
         <select id="stopSel" style="width:100%;margin:4px 0 12px"></select>
-        <div class="muted" style="font-size:14px;margin-bottom:6px">Auto-sell these rarities (locked and favorite items are never sold)</div>
+        <div class="muted" style="font-size:14px;margin-bottom:6px">Auto-sell:</div>
         <div class="chk" id="autoSell"></div>
-      </div>
-      <div class="panel">
-        <h3>Odds on this machine</h3>
-        <table class="odds"><tbody id="oddsBody"></tbody></table>
-        <p class="muted" style="font-size:13px;margin:8px 0 0">Includes your luck bonus. Each rarity has several items; the item list is in Collection.</p>
-      </div>
+      </details>
+      <details class="panel" id="oddsBox">
+        <summary><h3>📊 Odds</h3></summary>
+        <table class="odds" style="margin-top:10px"><tbody id="oddsBody"></tbody></table>
+      </details>
       <div class="panel">
         <h3>Recent spins</h3>
         <div class="recent" id="recent"><span class="muted">Nothing yet.</span></div>
@@ -227,7 +322,7 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
 </style>
 <section id="v-machines" class="view" hidden>
   <h1 style="font-size:clamp(28px,4vw,40px)">50 Spin Machines</h1>
-  <p class="muted" style="margin:6px 0 16px">Unlock a machine once, then spin it as much as you want. There are up to 600 machines, 50 per page. Higher machines cost more per spin but have much better luck. Classic is always free, but only drops Common to Epic. Free spins work on the other machines you've unlocked.</p>
+  <p class="muted" style="margin:6px 0 16px">Unlock a machine once, then spin it forever. Higher machines = more luck and rarer items! 🍀</p>
   <div class="toolbar"><input type="search" id="mSearch" placeholder="Search machines (name or number)" aria-label="Search machines"><label class="chk" style="display:inline-flex"><label><input type="checkbox" id="mMine"> Only unlocked</label></label></div>
   <div class="toolbar" id="mPager" style="margin-top:0"></div>
   <div class="mgrid" id="mgrid"></div>
@@ -371,6 +466,7 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
       <select id="pTitleSel" style="width:100%"></select>
       <div class="muted" style="margin-top:14px;font-size:14px">Avatar</div>
       <div class="avs" id="pAvs" style="justify-content:center"></div>
+      <h3 style="margin:18px 0 0">Banner</h3><div class="bnPick" id="pBns"></div>
       <div id="picTools" hidden style="margin-top:14px;text-align:left">
         <div class="muted" style="font-size:14px;margin-bottom:6px">Custom pictures (click or drop a file)</div>
         <label class="drop" id="pfpDrop">🖼️ Profile picture<input type="file" id="pfpFile" accept="image/*" hidden></label>
@@ -406,6 +502,11 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
 <section id="v-crafter" class="view" hidden>
   <h1 style="font-size:clamp(28px,4vw,40px);margin-bottom:14px">⚒️ Crafter</h1>
   <div id="crafterBody"></div>
+</section>
+
+<section id="v-shop" class="view" hidden>
+  <h1 style="font-size:clamp(28px,4vw,40px);margin-bottom:6px">🥤 Soda Shop</h1>
+  <div id="shopBody"></div>
 </section>
 
 <!-- PETS -->
@@ -473,7 +574,7 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
     <div class="panel"><h3 style="margin-bottom:10px">Find a player</h3>
       <input type="search" id="tSearch" placeholder="Search by nickname" style="width:100%;margin-bottom:10px" aria-label="Search players">
       <div class="plist" id="tResults"></div>
-      <h3 style="margin:16px 0 10px">Online now</h3>
+      <h3 style="margin:16px 0 10px" id="tOnlineH">Online now</h3>
       <div class="plist" id="tOnline"><span class="muted">Loading…</span></div>
     </div>
     <div class="panel"><h3 style="margin-bottom:10px">Trade history</h3><div class="hist" id="tHist"><span class="muted">No trades yet.</span></div></div>
@@ -546,6 +647,7 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
 
 <!-- RULES -->
 <style>
+.legal{margin-top:22px;padding:18px 20px;border-radius:16px;background:#0d0719;border:1px solid var(--line);line-height:1.55}.legal h2{font-size:22px;margin:10px 0 6px}.legal p{margin:0 0 10px}
 .rules{display:grid;gap:10px;margin:0;padding:0;list-style:none;counter-reset:r}
 .rules li{counter-increment:r;display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:14px;background:#0d0719;border:1px solid var(--line)}
 .rules li::before{content:counter(r);flex:none;width:30px;height:30px;border-radius:9px;display:grid;place-items:center;font:700 16px "Chakra Petch",sans-serif;background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff}
@@ -559,6 +661,18 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
   <h1 style="font-size:clamp(28px,4vw,40px);margin-bottom:6px">Rules</h1>
   <p class="muted" style="margin:0 0 14px">Breaking the rules can get you kicked or banned by the owners.</p>
   <ul class="rules" id="rulesList"></ul>
+  <div class="legal" id="privacy">
+    <h2>📄 Privacy Policy</h2>
+    <p class="muted">Last updated: December 11, 2026</p>
+    <p><b>What the game saves:</b> your nickname, your game progress (money, items, machines, pets and settings), your trades, friends, reports and chat messages (if the game has chat), and a random player ID. The game does <b>not</b> ask for your real name, email, address, phone number or any payment details.</p>
+    <p><b>Where it's saved:</b> in your browser on this device, and online so you don't lose your progress. Online data is stored with Google Firebase. If you play on CrazyGames, your progress can also be saved with CrazyGames' own save system.</p>
+    <p><b>Who can see it:</b> other players can see your nickname, profile and leaderboard stats. The game owners can see game data to stop cheating and keep the game safe. We never sell your data, and the game has no ads from other companies.</p>
+    <p><b>Deleting your data:</b> ask the game owners (through the game's page or a report) and we will delete your account and progress.</p>
+    <p><b>Kids:</b> please don't put your real name or anything personal in your nickname.</p>
+    <h2>📜 Terms &amp; Conditions</h2>
+    <p>RNG Simulator is free and just for fun. <b>There is no real money:</b> you can't buy anything, and you can't win anything real. All money and items in the game are pretend.</p>
+    <p>By playing you agree to follow the Rules above. The owners can kick or ban players who break them, and can change, reset or fix the game at any time (for example to fix bugs). The game is given "as is", so things might sometimes go wrong.</p>
+  </div>
 </section>
 
 <!-- SETTINGS -->
@@ -599,9 +713,10 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
     </div>
     <div class="panel"><h3>Auto Spin</h3>
       <div class="set"><label for="sSpeed">Auto Spin speed <b id="sSpeedVal">50%</b></label><input type="range" id="sSpeed" min="0" max="100" step="5"></div>
-      <div class="set" id="turboRow" hidden><label>⚡ <b>Turbo Auto Spin</b><span class="muted" id="turboTxt" style="display:block;font-size:13px"></span></label><button class="btn sm acc" id="turboBuy">Buy Turbo</button><span id="turboOn" class="pill" hidden>✓ Turbo X (max)</span></div>
+      <div class="set" id="turboRow" hidden><label>⚡ <b>Turbo Auto Spin</b><span class="muted" id="turboTxt" style="display:block;font-size:13px"></span></label><button class="btn sm acc" id="turboBuy">Buy Turbo</button><span id="turboOn" class="pill" style="display:none">✓ MAX</span></div>
       <div class="set" id="turbo2Row" hidden><label>⚡⚡ <b>Turbo II</b><span class="muted" style="display:block;font-size:13px">+100% more: the speed slider goes up to 300% (3x faster)</span></label><button class="btn sm acc" id="turbo2Buy">Buy Turbo II</button><span id="turbo2On" class="pill" hidden>✓ Owned</span></div>
       <div class="set"><label for="sAnti"><b>Anti-Stop</b><span class="muted" style="display:block;font-size:13px">Auto Spin never stops and no big popups for Legendary or better</span></label><input type="checkbox" class="switch" id="sAnti"></div>
+      <div class="set"><label for="sAntiLv"><b>Anti-Level-Stop</b><span class="muted" style="display:block;font-size:13px">No big LEVEL UP screen. You just see a small "You leveled up!" message</span></label><input type="checkbox" class="switch" id="sAntiLv"></div>
       <div id="sPopRow" hidden>
         <div class="set" style="border-bottom:0"><label for="sPop"><b style="color:var(--acc2)">Unlocked!</b> Say what rarity you got</label><input type="checkbox" class="switch" id="sPop"></div>
         <p class="muted" style="font-size:13px;margin:0">At high speed, a popup shows the rarity you got for 1.5 seconds so you don't miss it. For example, if you get a Rare at max speed, it says "You got RARE!". Works for Rare up to Undiscovered.</p>
@@ -615,7 +730,7 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
     </div>
     <div class="panel"><h3>Account and login</h3>
       <p class="muted" style="font-size:14px" id="sAcc"></p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm blue" id="sLink">Log in with Google</button></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap" id="sLinkRow"><button class="btn sm blue" id="sLink">Log in with Google</button></div>
       <p class="muted" id="sAccMsg" style="font-size:14px;min-height:1.5em;margin:8px 0 0"></p>
       <div id="sRestore"></div>
     </div>
@@ -624,8 +739,12 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
       <textarea id="sCode" readonly aria-label="Your save code"></textarea>
       <div style="display:flex;gap:8px;margin:8px 0 14px;flex-wrap:wrap"><button class="btn sm" id="sCopy">Copy code</button><span class="muted" id="sCopyMsg" style="align-self:center;font-size:14px"></span></div>
       <textarea id="sImport" placeholder="Paste a save code here" aria-label="Paste save code"></textarea>
-      <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn sm blue" id="sLoad">Load save code</button><button class="btn sm red" id="sReset">Reset game</button></div>
+      <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn sm blue" id="sLoad">Load save code</button></div>
       <p id="sMsg" class="muted" style="font-size:14px;min-height:1.5em;margin:8px 0 0"></p>
+    </div>
+    <div class="panel danger"><h3 style="color:#ff5c7a">⚠️ Danger Zone</h3>
+      <p class="muted" style="font-size:14px;margin-top:0">Start the whole game over from zero. This can't be undone!</p>
+      <button class="btn red" id="sResetAll" style="width:100%;font-size:17px">🗑️ RESET ALL PROGRESS</button>
     </div>
   </div>
 </section>
@@ -646,18 +765,30 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
 @keyframes rin{from{transform:scale(.3) rotate(-10deg);opacity:0}to{transform:none;opacity:1}}
 .reveal.t7 .card{border-image:linear-gradient(90deg,#ff5f6d,#ffc371,#5bff9c,#4fc3ff,#c86bff) 1;animation:rin .6s,hue 2s linear infinite}
 @keyframes hue{to{filter:hue-rotate(360deg)}}
-.blackout{position:fixed;inset:0;z-index:60;background:#000;display:grid;place-items:center;text-align:center;padding:20px}
+.blackout{position:fixed;inset:0;z-index:75;background:#000;display:grid;place-items:center;text-align:center;padding:20px}
 .blackout[hidden]{display:none}
 .blackout .msg{font:700 clamp(24px,5vw,48px) "Chakra Petch";color:#fff;opacity:0;letter-spacing:.06em;transition:opacity 2.5s}
 .blackout .msg.show{opacity:1}
-.shake{animation:shk .5s linear 3}
+body.shake>header.top,body.shake>main.wrap,body.shake .blackout .msg,body.shake .ovl .card{animation:shk .5s linear 3}
 @keyframes shk{0%,100%{transform:none}20%{transform:translate(-8px,4px)}40%{transform:translate(7px,-5px)}60%{transform:translate(-5px,-4px)}80%{transform:translate(6px,5px)}}
-.toasts{position:fixed;top:12px;right:12px;z-index:70;display:grid;gap:8px;width:min(92vw,360px)}
+.toasts{position:fixed;bottom:12px;left:12px;z-index:70;display:grid;gap:8px;width:min(92vw,360px)}
 .toast{padding:12px 14px;border-radius:14px;background:var(--panel2);border:1px solid var(--line);border-left:5px solid var(--tc,var(--acc));box-shadow:0 10px 30px #0008;animation:tin .3s ease;font-size:15px}
 .toast b{color:var(--tc,#fff)}
 @keyframes tin{from{transform:translateX(30px);opacity:0}}
 #confetti{position:fixed;inset:0;pointer-events:none;z-index:65;width:100%;height:100%}
 </style>
+<div class="ovl lvOvl" id="lvOvl" hidden><div class="modal">
+  <div class="star">⭐</div><div class="muted" style="letter-spacing:.2em;font-weight:700">LEVEL UP!</div><h1>LEVEL <span id="lvTo">2</span></h1>
+  <div class="lvUn" id="lvUn"></div>
+  <div style="display:flex;gap:10px"><button class="btn green" id="lvShow" style="flex:1">Show me!</button><button class="btn" id="lvOk" style="flex:1">Nice!</button></div>
+</div></div>
+<div class="ovl" id="tutAsk" hidden><div class="modal" style="width:min(100%,460px);text-align:center">
+  <h1 style="font-size:clamp(26px,5vw,34px)">👋 Hey! Welcome to RNG Simulator!</h1>
+  <p class="muted" style="font-size:13px;margin:4px 0 14px">Thanks for playing 💜</p>
+  <p style="margin:0 0 18px">Since you're new, let's do the tutorial!</p>
+  <div style="display:flex;gap:10px"><button class="btn green" id="tutStart" style="flex:1;font-size:18px">Start Tutorial</button><button class="btn yellow" id="tutSkip" style="flex:1;font-size:18px">Skip</button></div>
+</div></div>
+<div class="tutBox" id="tutBox" hidden><div class="tutStep" id="tutStepN"></div><div id="tutText"></div><div class="tutBtns"><button class="btn sm" id="tutQuit">Skip tutorial</button><button class="btn sm green" id="tutNext">Next</button></div></div>
 <div class="ovl" id="welcome" hidden><div class="modal welcome">
   <h1>WELCOME TO RNG SIMULATOR!</h1>
   <p style="text-align:center;margin:10px 0 0">Please enter your nickname to start playing.</p>
@@ -776,8 +907,9 @@ nav .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:
 window.addEventListener("error",function(e){var m=document.getElementById("loadMsg"),l=document.getElementById("loading");if(m&&l&&!l.hidden){m.textContent="Error: "+(e.message||"a file didn't load")+". Try Ctrl+F5.";}});
 setTimeout(function(){var m=document.getElementById("loadMsg"),l=document.getElementById("loading");if(m&&l&&!l.hidden&&m.textContent==="Connecting…"){m.innerHTML="Still connecting… If this doesn't go away, press <b>Ctrl+F5</b>.";}},12000);
 </script>
-<script src="firebase-config.js?v=31"></script>
-<script src="logic.js?v=31"></script>
-<script type="module" src="app.js?v=31"></script>
+<script>window.SAFEMODE=true;</script>   <!-- safe mode on the school version too: no chat, top 10 leaderboard -->
+<script src="firebase-config.js?v=51"></script>
+<script src="logic.js?v=51"></script>
+<script type="module" src="app.js?v=51"></script>
 </body>
 </html>

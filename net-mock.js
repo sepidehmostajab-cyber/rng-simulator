@@ -41,7 +41,7 @@ export async function listOnline(){ return list("users").filter(u => u.lastSeen 
 export async function getUser(id){ const u = get("users/" + id); return u ? { id, ...u } : null; }
 export async function findByNick(nick){ const o = await nickOwner(nick.trim()); return o ? getUser(o) : null; }
 export async function searchNick(prefix){ const p = prefix.toLowerCase(); return list("users").filter(u => (u.nickLower || "").startsWith(p)).slice(0, 20); }
-export async function leaderboard(field){ return list("users").sort((a, b) => (b[field] || 0) - (a[field] || 0)).slice(0, 50); }
+export async function leaderboard(field, n = 50){ return list("users").filter(u => u[field] != null).sort((a, b) => (b[field] || 0) - (a[field] || 0)).slice(0, n); }   // like Firestore: profiles without the field are left out
 export async function announce(a){ put("announcements/" + newId(), { ...a, uid, at: now() }); }
 export function watchAnnouncements(cb){ return watch(() => list("announcements").sort((a, b) => b.at - a.at).slice(0, 40), cb); }
 export async function sendInvite(to, fromNick, toNick){ const id = newId(); put("tradeInvites/" + id, { from: uid, to, fromNick, toNick, status: "pending", at: now(), trade: "" }); return id; }

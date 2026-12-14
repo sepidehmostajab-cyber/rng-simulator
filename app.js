@@ -1,4 +1,10 @@
 const MOCK=new URLSearchParams(location.search).has("mock");
+// SAFE MODE (the CrazyGames version): no chat, no custom pictures, no list of strangers online, no Google login.
+// Turned on by window.CRAZYGAMES=true in index.html, on crazygames.com, or with ?safe for testing.
+const CG=window.CRAZYGAMES===true || /crazygames/i.test(location.hostname) || new URLSearchParams(location.search).has("safe");
+// CG = the CrazyGames version (CrazyGames saving and names, no songs, no rules popup, no 2.0 reset).
+// SAFE = safe mode (no chat, top 10 leaderboard, fewer global messages). On for CrazyGames, and for the school version with window.SAFEMODE=true.
+const SAFE=CG || window.SAFEMODE===true || new URLSearchParams(location.search).has("safemode");
 // Never wait forever for Firebase (for example when the free daily limit is used up)
 const within=(p,ms,fallback)=>Promise.race([Promise.resolve(p).catch(()=>fallback),new Promise(r=>setTimeout(()=>r(fallback),ms))]);
 let cloudDown=false;
@@ -12,7 +18,8 @@ let S=null;
 
 /* ---------- save / load ---------- */
 function loadLocal(){ try{ const raw=localStorage.getItem(KEY+":"+net.myUid()); if(raw){ const s=JSON.parse(raw); if(s&&s.v===1&&s.nick) return fix(s);} }catch(e){} return null; }
-function fix(s){ const d=G.newState(s.nick); for(const k in d) if(s[k]===undefined) s[k]=d[k];
+function fix(s){ if(CG) G.wipeIfOld(s); G.fixLevels(s);   // school version keeps old progress
+  const d=G.newState(s.nick); for(const k in d) if(s[k]===undefined) s[k]=d[k];   // fixLevels first: old saves (no xp yet) get Level 15
   for(const k in d.settings) if(s.settings[k]===undefined) s.settings[k]=d.settings[k];
   for(const k in d.stats) if(s.stats[k]===undefined) s.stats[k]=d.stats[k]; return s; }
 let saveT=0, dirty=false, lastCloud=0, cloudBusy=false;
@@ -37,6 +44,7 @@ window.addEventListener("beforeunload",()=>{ try{ if(S) localStorage.setItem(KEY
 
 /* ---------- item art ---------- */
 const P={
+ ski:'<g stroke-linecap="round" stroke-linejoin="round"><path d="M8 46L54 26" stroke="currentColor" stroke-width="7" fill="none"/><path d="M12 56L58 36" stroke="currentColor" stroke-width="7" fill="none"/><path d="M54 26Q60 23 58 18M58 36Q64 33 62 28" stroke="currentColor" stroke-width="5" fill="none"/><path d="M20 8L44 50M36 8L28 54" stroke="#fff" stroke-width="3" opacity=".9"/><circle cx="20" cy="8" r="3" fill="#fff"/><circle cx="36" cy="8" r="3" fill="#fff"/></g>',
  gem:'<path d="M32 6L54 24L32 58L10 24Z"/><path d="M10 24H54M22 24L32 6L42 24L32 58Z" fill="none" stroke="#fff6" stroke-width="2"/>',
  orb:'<circle cx="32" cy="32" r="23"/>',
  star:'<path d="M32 5l7.6 16.5 18 2-13.4 12.3 3.8 17.8L32 44.6 16 53.6l3.8-17.8L6.4 23.5l18-2z"/>',
@@ -75,22 +83,32 @@ function art(it, unknown){
 const picCache=new Map();
 function picOf(uid){ const c=picCache.get(uid); return c&&c.v; }
 async function loadPics(uid,fresh){
-  if(!uid||!net||!net.rtdbOk()) return {};
+  if(SAFE||!uid||!net||!net.rtdbOk()) return {};
   const c=picCache.get(uid); if(c&&!fresh&&Date.now()-c.t<300000) return c.v;
   const v=await within(net.getPics(uid),6000,{}); picCache.set(uid,{v:v||{},t:Date.now()}); return v||{};
 }
 const safeImg=s=>typeof s==="string"&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(s);
 function pfpHTML(uid,i,size){ const v=picOf(uid); if(v&&safeImg(v.pfp)) return `<img src="${v.pfp}" width="${size}" height="${size}" alt="" style="border-radius:50%;object-fit:cover;width:${size}px;height:${size}px;flex:none">`; return avatar(i,size); }
+// Avatars 0-7 are faces. 8+ are icons (some are unlocked by getting a rarity: need = rarity number)
+const AV2=[["star",48],["crown",45,0,11],["flame",12],["gem",310],["planet",255],["heart",345],["bolt",55],["snowflake",195],["mushroom",355],["eye",185],["skull",0],["sword",210],["trophy",42,0,16],["cube",280],["moon",230],["ski",200,0,22],["star",0,1,27]];
+const AV_COUNT=8+AV2.length;
+const avNeed=i=>i<8?0:(AV2[i-8][3]||0);
 function avatar(i,size){
+  if(i>=8 && AV2[i-8]){
+    const [sh,h,rainbow]=AV2[i-8], z=size||64;
+    const bg=rainbow?`<defs><linearGradient id="rb${i}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff00ff"/><stop offset=".35" stop-color="#00e5ff"/><stop offset=".7" stop-color="#ffe600"/><stop offset="1" stop-color="#ff0080"/></linearGradient></defs><rect width="64" height="64" fill="url(#rb${i})"/>`:`<rect width="64" height="64" fill="hsl(${h} 60% 18%)"/><circle cx="32" cy="32" r="28" fill="hsl(${h} 70% 30%)"/>`;
+    const col=rainbow?"#fff":`hsl(${h} 90% 66%)`;
+    return `<svg viewBox="0 0 64 64" width="${z}" height="${z}" aria-hidden="true">${bg}<g transform="translate(10 10) scale(.69)" fill="${col}" stroke="${col}" color="${col}">${P[sh]}</g></svg>`;
+  }
   const h=(i*53+280)%360, f=["M20 40q12 10 24 0","M22 42h20","M20 44q12-8 24 0","M22 40q10 6 20 0"][i%4];
   return `<svg viewBox="0 0 64 64" width="${size||64}" height="${size||64}" aria-hidden="true"><rect width="64" height="64" fill="hsl(${h} 70% 30%)"/><circle cx="32" cy="34" r="20" fill="hsl(${h} 85% 62%)"/><circle cx="25" cy="30" r="3.5" fill="#160b29"/><circle cx="39" cy="30" r="3.5" fill="#160b29"/><path d="${f}" stroke="#160b29" stroke-width="3" fill="none" stroke-linecap="round"/>${i%3===0?`<path d="M14 18l8 6M50 18l-8 6" stroke="hsl(${h} 85% 75%)" stroke-width="4" stroke-linecap="round"/>`:""}</svg>`;
 }
 
 /* ---------- sound ---------- */
-let AC=null, musicT=null, musicStep=0, musicGain=null;
+let AC=null, musicT=null, musicStep=0, musicGain=null, sdkMuted=false;   // sdkMuted = CrazyGames' mute button
 function ac(){ if(!AC){ try{ AC=new (window.AudioContext||window.webkitAudioContext)(); musicGain=AC.createGain(); musicGain.connect(AC.destination); }catch(e){} } if(AC&&AC.state==="suspended") AC.resume(); return AC; }
 function tone(freq,dur,type,vol,delay){
-  if(!S||S.settings.mute) return; const a=ac(); if(!a) return;
+  if(!S||S.settings.mute||sdkMuted) return; const a=ac(); if(!a) return;
   const v=(vol||.3)*S.settings.sfx; if(v<=0) return;
   const o=a.createOscillator(), g=a.createGain(), t=a.currentTime+(delay||0);
   o.type=type||"sine"; o.frequency.setValueAtTime(freq,t);
@@ -116,13 +134,13 @@ const TRACKS=[
   {n:"Hype Spin", ms:150, needs:true},
   {n:"Abtin Is Cool On Rap 🎤", mp3:"abtin-rap.mp3", needs:true},
   {n:"Food ASMR (GONE WRONG) 🍔", mp3:"food-asmr.mp3"}
-];
+].filter(t=>!(CG&&t.mp3));   // CrazyGames version: only the built-in songs
 const MEL=[262,330,392,523,392,330,294,349,440,587,440,349,247,311,370,494,370,311,262,330,392,659,523,392];
 const LOFI=[[220,262,330],[196,247,294],[175,220,262],[196,247,330]];
 const HYPE=[55,55,65,55,73,55,65,49];
 let noiseBuf=null, rapAudio=null, musicPaused=false;
-function trackNow(){ let t=(S&&S.settings.track)||0; if(TRACKS[t]&&TRACKS[t].needs&&!G.FEATURES.newTiers) t=0; return t; }
-function musicOn(){ return S&&!S.settings.mute&&S.settings.music>0&&!musicPaused; }
+function trackNow(){ let t=(S&&S.settings.track)||0; if(!TRACKS[t]) t=0; if(TRACKS[t]&&TRACKS[t].needs&&!G.FEATURES.newTiers) t=0; return t; }
+function musicOn(){ return S&&!S.settings.mute&&!sdkMuted&&S.settings.music>0&&!musicPaused; }
 function noise(t,dur,vol,hp){
   if(!noiseBuf){ noiseBuf=AC.createBuffer(1,AC.sampleRate*.5,AC.sampleRate); const d=noiseBuf.getChannelData(0); for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1; }
   const s=AC.createBufferSource(), f=AC.createBiquadFilter(), g=AC.createGain(); s.buffer=noiseBuf; f.type="highpass"; f.frequency.value=hp;
@@ -184,29 +202,142 @@ function confStep(){
 function shake(){ if(!S.settings.shake||S.settings.reduce) return; document.body.classList.remove("shake"); void document.body.offsetWidth; document.body.classList.add("shake"); setTimeout(()=>document.body.classList.remove("shake"),1600); }
 
 /* ---------- navigation ---------- */
-const VIEWS=[["spin","Spin"],["machines","Machines"],["inventory","Inventory"],["crafter","Crafter"],["pets","Spin Pets"],["chat","Chat"],["trade","Trade"],["friends","Friends"],["collection","Collection"],["rebirth","Rebirth"],["daily","Daily Rewards"],["leaderboards","Leaderboards"],["achievements","Achievements"],["profile","Profile"],["settings","Settings"],["rules","Rules"],["updates","Updates"]];
+const VIEWS=[["spin","Spin"],["machines","Machines"],["inventory","Inventory"],["crafter","Crafter"],["pets","Spin Pets"],["shop","Shop"],["chat","Chat"],["trade","Trade"],["friends","Friends"],["collection","Collection"],["rebirth","Rebirth"],["daily","Daily Rewards"],["leaderboards","Leaderboards"],["achievements","Achievements"],["profile","Profile"],["settings","Settings"],["rules","Rules & Privacy"],["updates","Updates"]];
 let view="spin";
+/* ---------- Server sleeping: when Firebase's free daily limit is used up ----------
+   Trade, Friends and Leaderboards get a lock until the server wakes up (Firebase resets at midnight in California).
+   Everything else keeps working, and progress is still saved. */
+let sleeping=new URLSearchParams(location.search).has("sleep"), sleepCheckT=null;
+const SLEEP_TABS=["trade","friends","leaderboards"];
+const isQuota=e=>/resource-exhausted|quota/i.test(String(e&&(e.code||"")+" "+(e&&e.message||"")));
+function wakeTime(){ try{ const p=new Intl.DateTimeFormat("en-US",{timeZone:"America/Los_Angeles",hour:"numeric",minute:"numeric",second:"numeric",hourCycle:"h23"}).formatToParts(new Date());
+    const g=t=>+p.find(x=>x.type===t).value, sec=g("hour")*3600+g("minute")*60+g("second");
+    return new Date(Date.now()+(86400-sec)*1000).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}); }catch(e){ return "tomorrow"; } }
+const sleepMsg=()=>`<b>😴 Server sleeping.</b> Right now our server is taking a nap, because so many people played today! Trading, Friends and Leaderboards wake up again at about <b>${wakeTime()}</b>. You can still spin, craft, open pets and buy sodas, and your progress is still saved. 💜`;
+function setSleeping(on){
+  if(on===sleeping) return; sleeping=on;
+  $("sleepBar").hidden=!on; if(on) $("sleepBar").innerHTML=sleepMsg();
+  if(on && SLEEP_TABS.includes(view)) go("spin");
+  if(!on) toast("<b>☀️ The server woke up!</b> Trading, Friends and Leaderboards are back.");
+  renderNav();
+  clearInterval(sleepCheckT); if(on) sleepCheckT=setInterval(()=>publishNow(),5*60000);   // try again every 5 minutes
+}
+function noteErr(e){ if(isQuota(e)) setSleeping(true); }
 function renderNav(){
   const dailyReady=S&&G.dailyState(S,new Date(net.serverNowSync())).canClaim, rbReady=S&&S.money>=G.rebirthCost(S.rebirths);
-  $("nav").innerHTML=VIEWS.filter(([k])=>(k!=="crafter"||G.FEATURES.newTiers)&&((k!=="pets"&&k!=="chat")||G.FEATURES.u11)).map(([k,n])=>`<button data-v="${k}" aria-current="${k===view}">${n}${(k==="daily"&&dailyReady)||(k==="rebirth"&&rbReady)||(k==="friends"&&friendReqs>0)||(k==="updates"&&S&&(S.seenVer||0)<GAME_VERSION)?'<span class="dot"></span>':""}</button>`).join("");
+  const html=VIEWS.filter(([k])=>(k!=="crafter"||G.FEATURES.newTiers)&&((k!=="pets"&&k!=="chat")||G.FEATURES.u11)&&!(SAFE&&k==="chat")).map(([k,n])=>{ const lk=!lvOpen(k); return `<button data-v="${k}" aria-current="${k===view}" class="${lk?"lvLocked":sleeping&&SLEEP_TABS.includes(k)?"zz":""}" ${lk?`title="Level up to ${G.unlockLevel(k)} to unlock this tab!"`:""}>${lk||(sleeping&&SLEEP_TABS.includes(k))?"🔒 ":""}${n}${(k==="daily"&&dailyReady)||(k==="rebirth"&&rbReady)||(k==="friends"&&friendReqs>0)||(k==="updates"&&S&&(S.seenVer||0)<GAME_VERSION)?'<span class="dot"></span>':""}</button>`; }).join("");
+  const html2=html;
+  if($("nav").innerHTML!==html2) $("nav").innerHTML=html2;
 }
-$("nav").addEventListener("click",e=>{const b=e.target.closest("button[data-v]"); if(b) go(b.dataset.v);});
+$("nav").addEventListener("click",e=>{const b=e.target.closest("button[data-v]"); if(!b) return;
+  if(!ALWAYS_TABS.includes(b.dataset.v) && !lvOpen(b.dataset.v)){ sfx("bad"); toast(`🔒 <b>Level up to ${G.unlockLevel(b.dataset.v)} to unlock this tab!</b>`); return; }
+  if(sleeping && SLEEP_TABS.includes(b.dataset.v)){ sfx("bad"); toast(sleepMsg()); return; }
+  go(b.dataset.v);});
 function go(v){
+  if(SAFE && v==="chat") v="spin";
+  if(sleeping && SLEEP_TABS.includes(v)) v="spin";
+  if(S && !ALWAYS_TABS.includes(v) && !lvOpen(v)) v="spin";
   if(v!=="chat" && chatUnsub){ chatUnsub(); chatUnsub=null; }
   view=v; if(location.hash!=="#"+v) history.replaceState(null,"","#"+v);
   document.querySelectorAll(".view").forEach(s=>s.hidden=s.id!=="v-"+v);
   renderNav(); renderView(); window.scrollTo({top:0});
 }
-function renderView(){ ({spin:renderSpin,machines:renderMachines,inventory:renderInv,crafter:renderCrafter,pets:renderPets,chat:renderChat,trade:renderTrade,friends:renderFriends,collection:renderColl,rebirth:renderRebirth,daily:renderDaily,leaderboards:renderLB,achievements:renderAch,profile:renderProfile,settings:renderSettings,rules:renderRules,updates:renderUpdates})[view](); }
+function renderView(){ ({spin:renderSpin,machines:renderMachines,inventory:renderInv,crafter:renderCrafter,pets:renderPets,shop:renderShop,chat:renderChat,trade:renderTrade,friends:renderFriends,collection:renderColl,rebirth:renderRebirth,daily:renderDaily,leaderboards:renderLB,achievements:renderAch,profile:renderProfile,settings:renderSettings,rules:renderRules,updates:renderUpdates})[view](); }
 
 /* ---------- top bar ---------- */
 let shownMoney=0, moneyRaf=0;
+/* ---------- LEVELS & XP (Update 12) ---------- */
+const lvOpen=k=>!S || G.isUnlocked(S,k);
+const ALWAYS_TABS=["spin","inventory","settings","rules","updates","leaderboards","profile"];
+function gainXp(n){ if(!S||!n) return; G.addXp(S,n); renderXp(); }
+let lastLv=0, lvQueue=[];
+const TAB_TIPS={
+  machines:"🏭 <b>Machines</b>: buy better machines with more luck. Higher machines give rarer items!",
+  auto:"🔄 <b>Auto Spin</b>: the game spins for you! Tip: turn on <b>Anti-Stop</b> and <b>Show what rarity you got</b> in the Auto Spin settings.",
+  daily:"🎁 <b>Daily Rewards</b>: free rewards every day. Come back every day for a bigger streak!",
+  profile:"😎 <b>Profile</b>: pick your avatar, banner and title.",
+  collection:"📖 <b>Collection</b>: see every item in the game. Collecting more gives you extra luck!",
+  achievements:"🏆 <b>Achievements</b>: goals with rewards like free spins and titles.",
+  shop:"🥤 <b>Shop</b>: buy sodas for extra luck. It restocks every 5 minutes!",
+  leaderboards:"🏅 <b>Leaderboards</b>: see the best players in the world.",
+  rebirth:"🔁 <b>Rebirth</b>: start over, but with more luck and money forever.",
+  friends:"👥 <b>Friends</b>: add friends and see what they're doing.",
+  trade:"🤝 <b>Trade</b>: swap items with other players.",
+  chat:"💬 <b>Chat</b>: talk with other players.",
+  crafter:"🔨 <b>Crafter</b>: combine 2 items into a rarer one.",
+  pets:"🐾 <b>Spin Pets</b>: pets that boost your luck and money.",
+};
+function renderXp(){
+  if(!S) return; const x=G.xpLevel(S.xp);
+  $("lvNum").textContent=x.level; $("lvNum2").textContent=x.level; $("xpTxt").textContent=x.into.toLocaleString("en-US")+" / "+x.need.toLocaleString("en-US")+" XP";
+  $("lvRing").style.setProperty("--p",Math.floor(x.into/x.need*100)+"%");
+  if(lastLv && x.level>lastLv){ lvQueue.push([lastLv,x.level]); showLevelUp(); }
+  lastLv=x.level; renderGoal();
+}
+let lvShowing=false, lvGoTo=null;
+function showLevelUp(){
+  if(lvShowing||!lvQueue.length) return;
+  if(revealOpen || !$("blackout").hidden || !$("tutAsk").hidden || tutI>=0){ setTimeout(showLevelUp,1200); return; }   // wait for reveals and the tutorial
+  const [from,to]=lvQueue.shift(); lvShowing=true;
+  const un=G.LEVEL_UNLOCKS.filter(u=>u.lv>from&&u.lv<=to&&!(SAFE&&u.k==="chat")&&(u.k!=="chat"||G.FEATURES.u11));
+  if(S.settings.antiLevel){   // Anti-Level-Stop: small message only, the game keeps going
+    sfx("win",4); toast(`<b>⭐ You leveled up! Level ${to}</b>${un.length?"<br>🔓 Unlocked: "+un.map(u=>esc(u.n)).join(", "):""}`);
+    $("tbLvl").classList.remove("pop"); void $("tbLvl").offsetWidth; $("tbLvl").classList.add("pop");
+    renderNav(); if(view==="spin") renderSpin(); un.forEach(u=>flashEl(document.querySelector(`#nav [data-v="${u.k}"]`)));
+    lvShowing=false; setTimeout(showLevelUp,300); return;
+  }
+  $("lvTo").textContent=to;
+  $("lvUn").innerHTML=un.length?un.map(u=>`<div>🔓 ${TAB_TIPS[u.k]||esc(u.n)}</div>`).join(""):`<div>⭐ Keep going! Next unlock: <b>${esc(nextUnlock()?nextUnlock().n:"everything is unlocked")}</b>${nextUnlock()?" at Level "+nextUnlock().lv:""}.</div>`;
+  lvGoTo=un.length?un[0].k:null; $("lvShow").hidden=!lvGoTo;
+  $("lvOvl").hidden=false; sfx("win",6); confetti(120,["#ffd54a","#ff9f1c","#fff"]);
+  $("tbLvl").classList.remove("pop"); void $("tbLvl").offsetWidth; $("tbLvl").classList.add("pop");
+  renderNav(); if(view==="spin") renderSpin();
+}
+function closeLevelUp(){ $("lvOvl").hidden=true; lvShowing=false; setTimeout(showLevelUp,400); continueAuto(); }
+$("lvOk").addEventListener("click",closeLevelUp);
+$("lvShow").addEventListener("click",()=>{ const k=lvGoTo; closeLevelUp(); stopAuto();
+  if(k==="auto"){ go("spin"); const b=$("autoBox"); b.open=true; b.scrollIntoView({block:"center",behavior:"smooth"}); flashEl($("autoBtn")); return; }
+  go(k); const t=document.querySelector(`#nav [data-v="${k}"]`); if(t) flashEl(t); });
+function flashEl(el){ if(!el) return; el.classList.remove("newTab"); void el.offsetWidth; el.classList.add("newTab"); setTimeout(()=>el.classList.remove("newTab"),6000); }
+function nextUnlock(){ const lv=G.xpLevel(S.xp).level; return G.LEVEL_UNLOCKS.find(u=>u.lv>lv&&!(SAFE&&u.k==="chat")&&(u.k!=="chat"||G.FEATURES.u11)); }
+// the goal bar: always shows what to do next
+function renderGoal(){
+  if(!S) return; const el=$("goalBar"); let txt="", have=0, need=1, num="";
+  const nxtM=MACHINES.findIndex((m,i)=>!S.unlocked.includes(i)), lvx=G.xpLevel(S.xp);
+  if(S.stats.spins===0){ txt="🎯 <b>Goal:</b> Click <b>SPIN</b> to get your first item!"; have=0; need=1; }
+  else if(!lvOpen("machines")){ txt=`🎯 <b>Goal:</b> Reach <b>Level ${G.unlockLevel("machines")}</b> to unlock Machines`; have=lvx.into; need=lvx.need; num=`${have} / ${need} XP`; }
+  else if(nxtM>0 && nxtM<MACHINES.length && (MACHINES[nxtM].rebirth||0)<=S.rebirths){ const M=MACHINES[nxtM];
+    txt=`🎯 <b>Goal:</b> Unlock <b>Machine #${nxtM+1} ${esc(M.name)}</b>`; have=Math.min(S.money,M.unlock); need=M.unlock; num=`${fmt(have)} / ${fmt(need)}`;
+    if(S.money>=M.unlock) txt+=" ✅ You can buy it now in <b>Machines</b>!"; }
+  else if(nxtM>0 && nxtM<MACHINES.length){ txt=`🎯 <b>Goal:</b> Rebirth to unlock Machine #${nxtM+1}`; have=S.rebirths; need=MACHINES[nxtM].rebirth; num=`${have} / ${need} rebirths`; }
+  else { const nu=nextUnlock(); if(nu){ txt=`🎯 <b>Goal:</b> Reach <b>Level ${nu.lv}</b> to unlock ${esc(nu.n)}`; have=lvx.into; need=lvx.need; num=`${have} / ${need} XP`; } else { txt="🏆 <b>Goal:</b> Find all 28 rarities!"; have=S.stats.best; need=27; num=`${TIERS[S.stats.best].n}`; } }
+  el.hidden=false; el.innerHTML=`<span class="gt">${txt}</span><span class="gbar"><i style="width:${Math.max(2,Math.min(100,have/need*100))}%"></i></span><span class="gnum">${num}</span>`;
+}
+// coins fly from a button to your money
+function coinBurst(fromEl){
+  if(!fromEl||S.settings.reduce) { $("tbMoney").classList.remove("bump"); void $("tbMoney").offsetWidth; $("tbMoney").classList.add("bump"); return; }
+  const a=fromEl.getBoundingClientRect(), b=$("tbMoney").getBoundingClientRect();
+  for(let i=0;i<8;i++){ const c=document.createElement("span"); c.className="coinFly"; c.textContent="🪙";
+    c.style.left=(a.left+a.width/2-11+(Math.random()*30-15))+"px"; c.style.top=(a.top+a.height/2-11+(Math.random()*20-10))+"px"; document.body.appendChild(c);
+    setTimeout(()=>{ c.style.transform=`translate(${b.left+b.width/2-(a.left+a.width/2)}px,${b.top+b.height/2-(a.top+a.height/2)}px) scale(.6)`; c.style.opacity=".2"; },30+i*45);
+    setTimeout(()=>c.remove(),950+i*45); }
+  setTimeout(()=>{ $("tbMoney").classList.remove("bump"); void $("tbMoney").offsetWidth; $("tbMoney").classList.add("bump"); },800);
+}
+// playing time: +5 XP every minute you play
+setInterval(()=>{ if(S && document.visibilityState==="visible" && view && Date.now()-lastAct<120000) gainXp(5); },60000);
+let lastAct=Date.now(); ["click","keydown"].forEach(ev=>document.addEventListener(ev,()=>{ lastAct=Date.now(); },true));
+
 function renderTop(){
   $("tbNick").innerHTML=esc(S.nick)+tagFor(S.nick); renderAdminBtn(); $("tbTitle").textContent=S.title; $("tbAvatar").innerHTML=pfpHTML(net&&net.myUid(),S.avatar,34);
   $("tbFree").textContent=S.free+" free spin"+(S.free===1?"":"s");
   const now=Date.now(), lb=G.luckBonus(S,now), bm=G.boostMult(S,now);
-  $("tbLuck").textContent="Luck x"+(+lb.toFixed(2))+(bm>1?" ("+bm+"x boost "+Math.ceil((S.boost.until-now)/60000)+"m)":"");
+  const sm=G.sodaMult(S,now);
+  $("tbLuck").textContent="Luck x"+(+lb.toFixed(2))+(bm>1?" ("+bm+"x boost "+Math.ceil((S.boost.until-now)/60000)+"m)":"")+(sm>1?" 🥤":"");
   if(!moneyRaf) moneyRaf=requestAnimationFrame(tickMoney);
+  const lv=G.xpLevel(S.xp).level;
+  const own=false, show=(id,ok)=>{ $(id).style.display=ok?"":"none"; };
+  show("tbFree",lv>=2||own); show("tbLuck",lv>=4||own); show("tbOnline",lv>=3||own); show("cabStats",lv>=4||own);
+  renderXp();
 }
 function tickMoney(){
   const d=S.money-shownMoney;
@@ -218,10 +349,11 @@ function tickMoney(){
 /* ---------- SPIN ---------- */
 let spinning=false, autoOn=false, recent=[], revealOpen=false;
 function machineVars(el,M){ el.style.setProperty("--h",M.hue); el.style.setProperty("--h2",M.hue2); }
+const fastAuto=()=>autoOn && (S.settings.autoSpeed??50)>=70;   // 70-100% speed: smooth fast mode
 function renderSpin(){
   const M=MACHINES[S.machine], cab=$("cab");
   machineVars(cab,M); cab.className="cab "+M.frame;
-  $("stage").className="stage a-"+M.anim+(spinning?" spinning":"");
+  $("stage").className="stage a-"+M.anim+(spinning||fastAuto()?" spinning":"");
   $("mName").textContent=M.name;
   $("mSub").textContent="Machine #"+(M.i+1)+" · "+M.anim+" spin";
   $("mSelect").innerHTML=S.unlocked.slice().sort((a,b)=>a-b).map(i=>`<option value="${i}" ${i===S.machine?"selected":""}>#${i+1} ${esc(MACHINES[i].name)}</option>`).join("");
@@ -230,15 +362,26 @@ function renderSpin(){
   $("cabStats").innerHTML=`<span class="pill">Price ${M.price===0?"FREE":fmt(M.price)}</span><span class="pill">Luck ${M.luck}x</span><span class="pill">Your luck ${+luck.toFixed(1)}x</span>`;
   updateSpinBtn();
   const dist=G.machineDist(S.machine,luck);
-  $("pityBox").hidden=!G.FEATURES.u11;
+  const lvS=G.xpLevel(S.xp).level, own=false;
+  $("pityBox").hidden=!G.FEATURES.u11 || (lvS<5&&!own); $("fsBox").hidden=lvS<2&&!own; $("autoBox").hidden=!lvOpen("auto"); $("oddsBox").hidden=lvS<4&&!own;
   if(G.FEATURES.u11){ const pt=G.pityTier(dist), pc=S.pity[S.machine]||0;
     $("pityFill").style.width=Math.min(100,pc/G.PITY_SPINS*100)+"%";
-    $("pityTxt").innerHTML=`<b>${pc.toLocaleString("en-US")} / ${G.PITY_SPINS.toLocaleString("en-US")}</b> spins without <span class="tname t${pt}">${TIERS[pt].n}</span> or better on this machine. At ${G.PITY_SPINS.toLocaleString("en-US")}, your next spin is <b>guaranteed</b> ${TIERS[pt].n} or better! (Free spins don't count.)`; }
+    $("pityTxt").innerHTML=`<b>${pc.toLocaleString("en-US")} / ${G.PITY_SPINS.toLocaleString("en-US")}</b> → <b>guaranteed</b> <span class="tname t${pt}">${TIERS[pt].n}</span> or better!`; }
   renderFreeBox();
   $("oddsBody").innerHTML=dist.slice(0,G.maxRollTier()+1).map((p,t)=>`<tr class="t${t}"><td><span class="tname">${TIERS[t].n}</span></td><td>${oneIn(p)}</td><td>${(p*100<0.01?"<0.01":(p*100).toFixed(2))}%</td></tr>`).join("");
   $("stopSel").innerHTML=TIERS.slice(0,G.maxRollTier()+1).map((t,i)=>`<option value="${i}" ${S.auto.stop===i?"selected":""}>${t.n} or better</option>`).join("")+`<option value="99" ${S.auto.stop===99?"selected":""}>Never stop for items</option>`;
   $("autoSell").innerHTML=TIERS.slice(0,G.maxRollTier()+1).map((t,i)=>`<label class="t${i}"><input type="checkbox" data-t="${i}" ${S.auto.sell[i]?"checked":""}><span class="tname">${t.n}</span></label>`).join("");
   renderRecent();
+}
+// small update after each Auto Spin (the full renderSpin rebuilds lists like the 600 machines, which flickers at high speed)
+function renderSpinLight(){
+  const M=MACHINES[S.machine], luck=G.effLuck(S,S.machine,Date.now());
+  const cs=`<span class="pill">Price ${M.price===0?"FREE":fmt(M.price)}</span><span class="pill">Luck ${M.luck}x</span><span class="pill">Your luck ${+luck.toFixed(1)}x</span>`;
+  if($("cabStats").innerHTML!==cs) $("cabStats").innerHTML=cs;
+  if(G.FEATURES.u11){ const pc=S.pity[S.machine]||0; $("pityFill").style.width=Math.min(100,pc/G.PITY_SPINS*100)+"%";
+    const b=$("pityTxt").querySelector("b"); if(b) b.textContent=pc.toLocaleString("en-US")+" / "+G.PITY_SPINS.toLocaleString("en-US"); }
+  $("fsCount").textContent=S.free.toLocaleString("en-US");
+  updateSpinBtn();
 }
 function renderFreeBox(){
   $("fsCount").textContent=S.free.toLocaleString("en-US"); $("useFree").checked=!!S.useFree;
@@ -259,8 +402,9 @@ function updateSpinBtn(){
   const M=MACHINES[S.machine], free=S.useFree&&S.free>0&&!(G.WORLD.free||(S.adminFx&&S.adminFx.inf));
   $("spinBtn").textContent = M.price===0 ? "SPIN · FREE" : free ? "SPIN (free spin)" : "SPIN "+fmt(M.price);
   $("spinBtn").disabled = spinning || !G.canAfford(S,S.machine);
-  $("autoBtn").textContent = autoOn ? "Stop" : "Auto Spin";
-  $("autoBtn").className = "btn "+(autoOn?"red":"");
+  const autoOk=lvOpen("auto");
+  $("autoBtn").textContent = autoOn ? "Stop" : autoOk ? "Auto Spin" : "🔒 Auto Spin · Level "+G.unlockLevel("auto");
+  $("autoBtn").className = "btn "+(autoOn?"red":"")+(autoOk?"":" lockBtn");
   const bk=G.isBankrupt(S); $("emerg").classList.toggle("show",bk);
   if(bk){ const w=Math.max(0,Math.ceil((30000-(Date.now()-S.lastEmergency))/1000)); $("emergWait").textContent=w>0?"Ready in "+w+"s":""; $("emergBtn").disabled=w>0; }
 }
@@ -290,18 +434,26 @@ function doSpin(opts){
   spinning=true; $("stage").classList.add("spinning"); $("stage").classList.remove("landed"); updateSpinBtn();
   const sp=Math.min((S.settings.autoSpeed??50), G.maxSpeed(S))/100;
   const dur = S.settings.reduce ? 60 : autoOn ? Math.round(sp<=1 ? 700-630*sp : 70/sp) : 900;
-  const iv=setInterval(()=>{ const f=POOL[Math.floor(Math.random()*POOL.length)]; slotShow(f,""); sfx("tick"); }, 70);
+  const slowSpin=!autoOn && !S.settings.reduce;   // a manual spin builds up: fast, then slower and slower
+  const realDur = slowSpin ? 1500 : dur;
+  let iv=null;
+  if(slowSpin){ $("stage").classList.add("charging"); let tt=0, gap=55; const step=()=>{ if(!spinning) return; const f=POOL[Math.floor(Math.random()*POOL.length)]; slotShow(f,""); sfx("tick"); tt+=gap; gap=Math.min(260,gap*1.13); if(tt+gap<realDur-40) iv=setTimeout(step,gap); }; step(); }
+  else iv=setInterval(()=>{ const f=POOL[Math.floor(Math.random()*POOL.length)]; slotShow(f,""); sfx("tick"); }, 70);
   renderTop();
   setTimeout(()=>{
-    clearInterval(iv); spinning=false;
-    const st=$("stage"); st.classList.remove("spinning"); st.classList.add("landed");
+    clearInterval(iv); clearTimeout(iv); spinning=false; $("stage").classList.remove("charging");
+    const st=$("stage"), fast=fastAuto();   // fast Auto Spin (70-100%): no flashing between spins
+    if(!fast) st.classList.remove("spinning");
+    if(!fast) st.classList.add("landed");
     const it=r.item, dist=G.machineDist(S.machine,G.effLuck(S,S.machine,now));
     slotShow(it, `${TIERS[it.t].n} · ${oneIn(dist[it.t]*it.w)} · ${fmt(it.price)}${r.autoSold?" · auto-sold":""}${r.full?" (inventory full)":""}${r.usedFree?" · free spin":""}${r.guaranteed?" · PITY!":""}${batch>1?" · best of "+batch+" spins":""}`);
     recent.unshift({...it,sold:r.autoSold}); recent=recent.slice(0,15); renderRecent();
     sfx("win",it.t);
     if(autoOn && it.t>=2 && (S.settings.antiStop || (S.settings.rarityPop && (S.settings.autoSpeed??50)>=70))) rarityPop(it.t);
+    if(!fastAuto() && !S.settings.reduce && it.t>=1){ const bu=$("burst"); bu.style.setProperty("--bc",TIERS[it.t].c); bu.classList.remove("go"); void bu.offsetWidth; bu.classList.add("go");
+      if(it.t>=2){ const tag=document.createElement("div"); tag.className="tierTag"; tag.style.setProperty("--tc",TIERS[it.t].c); tag.textContent=TIERS[it.t].n.toUpperCase()+"!"; $("slot").prepend(tag); } }
     afterSpin(r,dist);
-  }, dur);
+  }, realDur);
 }
 let annLast=0, annBest=null, annT=0;
 function maybeAnnounce(it,dist){
@@ -310,14 +462,20 @@ function maybeAnnounce(it,dist){
   if(G.MACHINES[S.machine].luck>1e4 && p>1/1000) return;
   const a={nick:S.nick, itemId:it.id, tier:it.t, odds:oneIn(p), machine:MACHINES[S.machine].name, value:it.price};
   if(!annBest || a.tier>annBest.tier || (a.tier===annBest.tier && a.value>annBest.value)) annBest=a;
-  const send=()=>{ if(!annBest) return; const x=annBest; annBest=null; annLast=Date.now(); net.announce(x).catch(e=>console.warn(e)); };
+  const send=()=>{ if(SAFE){ annBest=null; return; } if(!annBest) return; const x=annBest; annBest=null; annLast=Date.now(); net.announce(x).catch(e=>console.warn(e)); };
   const wait=20000-(Date.now()-annLast);
   if(wait<=0) send(); else { clearTimeout(annT); annT=setTimeout(send,wait); }
 }
 function afterSpin(r,dist){
   const it=r.item;
+  gainXp(1 + (S.found[it.id]===1?10:0) + (it.t>=8 && !(S.tierSeen&&S.tierSeen[it.t])?25:0));   // XP: spin +1, new item +10, new big rarity +25
+  // first time EVER finding this rarity (Impossible and up)? Then it always gets the big screen
+  S.tierSeen=S.tierSeen||{}; const firstTime=it.t>=8 && !S.tierSeen[it.t]; if(it.t>=8) S.tierSeen[it.t]=1;
+  r.firstTime=firstTime;
   maybeAnnounce(it,dist);
-  if(it.t>=4) publishNow();
+  // rare for THIS machine (on high machines, Impossible can be common)
+  const chance=dist?dist[it.t]:0, rareHere=true;   // Anti-Stop OFF = always the reveal (Anti-Stop ON = no big screens)
+  if(it.t>=4 && rareHere && Date.now()-lastPub>60000) publishNow();   // at most once a minute (saves Firebase writes)
   const ach=G.checkAch(S); ach.forEach(a=>toast(`<b>Achievement: ${esc(a.name)}</b><br>${rwText(a.rw)}`));
   const cr=G.checkCollection(S); cr.forEach(i=>toast(`<b>Collection ${Math.round(COLL_MILESTONES[i][0]*100)}%!</b> Reward: ${COLL_MILESTONES[i][1]}`));
   save(); renderTop(); renderNav();
@@ -326,16 +484,21 @@ function afterSpin(r,dist){
   if(stopHere) stopAuto("Auto Spin stopped: you got "+TIERS[it.t].n+"!");
   if(it.t>=6 && !nonStop) showReveal(it,dist,r);
   else{
-    if(nonStop && it.t>=4){ toast(`<b>${TIERS[it.t].n}!</b> ${esc(it.name)} · ${oneIn(dist[it.t]*it.w)}`,it.t); }
-    else if(it.t>=4){ toast(`<b>${TIERS[it.t].n}!</b> ${esc(it.name)} · ${oneIn(dist[it.t]*it.w)}`,it.t); confetti(it.t===4?80:140,[TIERS[it.t].c,"#fff","#ffe9a8"]); if(it.t===5) shake(); }
-    if(view==="spin") renderSpin();
+    const notable=it.t>=4 && chance<=0.02;   // only celebrate things that are at least 1 in 50 on this machine
+    if(nonStop && notable){ toast(`<b>${TIERS[it.t].n}!</b> ${esc(it.name)} · ${oneIn(dist[it.t]*it.w)}`,it.t); }
+    else if(notable){ toast(`<b>${TIERS[it.t].n}!</b> ${esc(it.name)} · ${oneIn(dist[it.t]*it.w)}`,it.t); confetti(it.t===4?80:140,[TIERS[it.t].c,"#fff","#ffe9a8"]); if(it.t===5) shake(); }
+    if(view==="spin") (fastAuto() ? renderSpinLight() : renderSpin());
     continueAuto();
   }
 }
 let popT=0;
+let popTier=-1, popAt=0;
 function rarityPop(t){
-  const el=$("rarPop"); el.className="rpop t"+t; el.textContent="You got "+TIERS[t].n.toUpperCase()+"!";
-  el.hidden=false; el.style.animation="none"; void el.offsetWidth; el.style.animation="";
+  const el=$("rarPop"), showing=!el.hidden && Date.now()-popAt<1500;
+  if(showing && t<=popTier && Date.now()-popAt<700) return;   // same or lower rarity right after: keep the current popup (no flashing)
+  const bounce=!showing || t>popTier; popTier=t; popAt=Date.now();
+  el.className="rpop t"+t; el.textContent="You got "+TIERS[t].n.toUpperCase()+"!";
+  el.hidden=false; if(bounce){ el.style.animation="none"; void el.offsetWidth; el.style.animation=""; }
   clearTimeout(popT); popT=setTimeout(()=>{ el.hidden=true; },1500);
 }
 function rwText(rw){ return [rw.money?"+"+fmt(rw.money):"", rw.free?"+"+rw.free+" free spins":"", rw.title?'Title "'+esc(rw.title)+'"':""].filter(Boolean).join(", "); }
@@ -345,9 +508,9 @@ function continueAuto(){
   setTimeout(()=>{ if(autoOn) doSpin(); }, S.settings.reduce?120:autoGap());
 }
 function autoGap(){ const sp=Math.min((S.settings.autoSpeed??50), G.maxSpeed(S))/100; return Math.round(sp<=1 ? 400-360*sp : 40/sp); }
-function stopAuto(msg){ if(autoOn&&msg) toast(msg); autoOn=false; if(S) updateSpinBtn(); }
+function stopAuto(msg){ if(autoOn&&msg) toast(msg); autoOn=false; if(S){ updateSpinBtn(); if(!spinning) $("stage").classList.remove("spinning"); } }
 $("spinBtn").addEventListener("click",()=>{ sfx("click"); doSpin(); });
-$("autoBtn").addEventListener("click",()=>{ sfx("click"); if(autoOn){ stopAuto(); return; } if(!G.canAfford(S,S.machine)){ toast("You can't afford this machine right now."); return;} autoOn=true; updateSpinBtn(); doSpin(); });
+$("autoBtn").addEventListener("click",()=>{ if(!autoOn && !lvOpen("auto")){ sfx("bad"); toast(`🔒 Auto Spin unlocks at <b>Level ${G.unlockLevel("auto")}</b>. Spin to get XP!`); return; } sfx("click"); if(autoOn){ stopAuto(); return; } if(!G.canAfford(S,S.machine)){ toast("You can't afford this machine right now."); return;} autoOn=true; updateSpinBtn(); doSpin(); });
 $("emergBtn").addEventListener("click",()=>{ const r=G.isBankrupt(S); if(r) doSpin({emergency:true}); });
 function setMachine(i){ if(!S.unlocked.includes(i)) return; stopAuto(); S.machine=i; save(); renderSpin(); }
 $("mSelect").addEventListener("change",e=>setMachine(+e.target.value));
@@ -367,11 +530,18 @@ function showReveal(it,dist,r){
   const box=$("revealBox"), ov=$("reveal");
   const open=()=>{ box.className="reveal t"+it.t; box.innerHTML=html; ov.hidden=false; $("revOk").focus();
     confetti(it.t>=8?320:200,[TIERS[it.t].c,"#fff","#ff5f6d","#5bff9c","#4fc3ff"]); shake(); sfx("win",it.t); };
-  if(it.t>=8){
+  if(it.t>=8){   // the big black screen only for things that are REALLY rare here
     musicPaused=true; const bo=$("blackout"), msg=$("boMsg");
-    msg.textContent = it.t===16 ? "ABTINIUM. THE RAREST THING THAT EXISTS." : it.t===15 ? "THE GODS ARE WATCHING..." : it.t===14 ? "THIS IS THE END. OMEGA." : it.t===13 ? "IT NEVER ENDS..." : it.t===12 ? "THE STARS ARE ALIGNING..." : it.t===11 ? "A HOLY LIGHT SHINES ON YOU..." : it.t===10 ? "EDE!!!! EDE!!!! EDE!!!!" : it.t===9 ? "SOMETHING IS WATCHING YOU." : "YOU WEREN'T SUPPOSED TO GET THIS.";
+    msg.textContent = it.t===27 ? "MIESKOOOOO!!!! YOU FOUND THE LAST RARITY. YOU BEAT THE GAME." : it.t===22 ? "⛷️ IBSKI IS COMING DOWN THE MOUNTAIN..." : it.t===26 ? "ULTIMATE. ALMOST THE END..." : it.t>=17 ? TIERS[it.t].n.toUpperCase()+"... THIS SHOULDN'T EXIST." : it.t===16 ? "ABTINIUM. THE RAREST THING THAT EXISTS." : it.t===15 ? "THE GODS ARE WATCHING..." : it.t===14 ? "THIS IS THE END. OMEGA." : it.t===13 ? "IT NEVER ENDS..." : it.t===12 ? "THE STARS ARE ALIGNING..." : it.t===11 ? "A HOLY LIGHT SHINES ON YOU..." : it.t===10 ? "EDE!!!! EDE!!!! EDE!!!!" : it.t===9 ? "SOMETHING IS WATCHING YOU." : "YOU WEREN'T SUPPOSED TO GET THIS.";
     bo.className="blackout"+(it.t>=12?" b"+it.t:it.t===11?" holy":it.t===10?" ede":"");
     bo.hidden=false; msg.classList.remove("show"); sfx("mystery"); shake();
+    if(it.t===27){   // MIESKOOOOO!!!!: letters crash down one by one in front of a rainbow swirl
+      msg.innerHTML=`<div class="mies">${[..."MIESKOOOOO!!!!"].map((c,i)=>`<span style="--i:${i}">${c}</span>`).join("")}</div><div class="miesSub">YOU FOUND THE LAST RARITY.<br>YOU BEAT THE GAME.</div>`;
+      setTimeout(()=>bo.classList.add("go"),300);
+      [1300,2000,2700,3400].forEach(t=>setTimeout(shake,t));
+      setTimeout(()=>{ bo.hidden=true; open(); confetti(500,["#ff00ff","#00ffff","#ffff00","#ff0080","#fff"]); }, S.settings.reduce?1500:7600);
+      return;
+    }
     setTimeout(()=>msg.classList.add("show"), S.settings.reduce?10:900);
     setTimeout(()=>{ bo.hidden=true; open(); }, S.settings.reduce?1500:5200);
   } else open();
@@ -413,7 +583,7 @@ $("mSearch").addEventListener("input",e=>{ mQuery=e.target.value.trim().toLowerC
 $("mMine").addEventListener("change",e=>{ mOnlyMine=e.target.checked; mPage=0; renderMachines(); });
 $("mgrid").addEventListener("click",e=>{
   const b=e.target.closest("button"); if(!b) return;
-  if(b.dataset.unlock){ const r=G.unlockMachine(S,+b.dataset.unlock); if(r.ok){ sfx("sell"); toast("<b>Unlocked "+esc(MACHINES[+b.dataset.unlock].name)+"!</b>"); G.checkAch(S).forEach(a=>toast(`<b>Achievement: ${esc(a.name)}</b><br>${rwText(a.rw)}`)); save(); renderTop(); renderMachines(); } }
+  if(b.dataset.unlock){ const r=G.unlockMachine(S,+b.dataset.unlock); if(r.ok){ gainXp(20); sfx("sell"); toast("<b>Unlocked "+esc(MACHINES[+b.dataset.unlock].name)+"!</b>"); G.checkAch(S).forEach(a=>toast(`<b>Achievement: ${esc(a.name)}</b><br>${rwText(a.rw)}`)); save(); renderTop(); renderMachines(); } }
   else if(b.dataset.go){ setMachine(+b.dataset.go); go("spin"); }
   else if(b.dataset.auto){ setMachine(+b.dataset.auto); go("spin"); $("autoBtn").click(); }
 });
@@ -446,8 +616,8 @@ $("invGrid").addEventListener("click",e=>{
   const d=b.dataset;
   if(d.fav){ const x=S.inv[d.fav]; x.fav=!x.fav; }
   else if(d.lock){ const x=S.inv[d.lock]; x.lock=!x.lock; G.checkAch(S).forEach(a=>toast(`<b>Achievement: ${esc(a.name)}</b><br>${rwText(a.rw)}`)); }
-  else if(d.sell){ const g=G.sell(S,+d.sell,1); if(g){ sfx("sell"); toast("Sold for "+fmt(g)); } }
-  else if(d.sellall){ const g=G.sell(S,+d.sellall,S.inv[d.sellall].q); if(g){ sfx("sell"); toast("Sold for "+fmt(g)); } }
+  else if(d.sell){ const g=G.sell(S,+d.sell,1); if(g){ sfx("sell"); toast("Sold for "+fmt(g)+" · +1 XP"); gainXp(1); coinBurst(e.target); } }
+  else if(d.sellall){ const q=S.inv[d.sellall].q, g=G.sell(S,+d.sellall,q); if(g){ sfx("sell"); toast("Sold for "+fmt(g)+" · +"+Math.min(10,q)+" XP"); gainXp(Math.min(10,q)); coinBurst(e.target); } }
   else if(d.info){ itemInfo(+d.info); return; }
   G.checkAch(S); save(); renderTop(); renderInv(); renderNav();
 });
@@ -455,7 +625,8 @@ $("sellAll").addEventListener("click",()=>{
   const fv=$("invFilter").value, filt = /^\d$/.test(fv) ? (it=>it.t===+fv) : null;
   if(Date.now()-sellArm>3000){ sellArm=Date.now(); $("sellAll").textContent="Click again to confirm"; setTimeout(()=>$("sellAll").textContent="Sell All",3000); return; }
   sellArm=0; $("sellAll").textContent="Sell All";
-  const g=G.sellAll(S,filt); if(g){ sfx("sell"); toast("Sold everything (except locked and favorites) for <b>"+fmt(g)+"</b>"); }
+  const cnt=Object.values(S.inv).reduce((a,x)=>a+(x.lock||x.fav?0:x.q),0);
+  const g=G.sellAll(S,filt); if(g){ sfx("sell"); const xp=Math.min(15,Math.max(1,Math.ceil(cnt/2))); toast("Sold everything (except locked and favorites) for <b>"+fmt(g)+"</b> · +"+xp+" XP"); gainXp(xp); coinBurst($("sellAll")); }
   G.checkAch(S); save(); renderTop(); renderInv(); renderNav();
 });
 function itemInfo(id){
@@ -515,7 +686,7 @@ document.addEventListener("click",e=>{
   if(e.target.id!=="rbYes") return;
   if(S.escrow){ closeModal(); toast("Finish your trade before rebirthing."); return; }
   stopAuto(); const r=G.rebirth(S); closeModal();
-  if(r.ok){ shownMoney=0; confetti(250,["#b14dff","#ff4fd8","#fff"]); shake(); sfx("win",7); toast("<b>Rebirth complete!</b> Luck is now x"+(1+G.REBIRTH_LUCK*S.rebirths)); G.checkAch(S).forEach(a=>toast(`<b>Achievement: ${esc(a.name)}</b><br>${rwText(a.rw)}`)); G.checkCollection(S); save(); renderTop(); renderNav(); renderRebirth(); }
+  if(r.ok){ gainXp(100); shownMoney=0; confetti(250,["#b14dff","#ff4fd8","#fff"]); shake(); sfx("win",7); toast("<b>Rebirth complete!</b> Luck is now x"+(1+G.REBIRTH_LUCK*S.rebirths)); G.checkAch(S).forEach(a=>toast(`<b>Achievement: ${esc(a.name)}</b><br>${rwText(a.rw)}`)); G.checkCollection(S); save(); renderTop(); renderNav(); renderRebirth(); }
 });
 
 /* ---------- DAILY ---------- */
@@ -529,6 +700,7 @@ $("dClaim").addEventListener("click",async()=>{
   $("dClaim").disabled=true; let t;
   try{ t=await net.serverNow(); }catch(e){ toast("Couldn't reach the server clock. Try again."); renderDaily(); return; }
   const r=G.claimDaily(S,new Date(t)); if(!r.ok){ renderDaily(); return; }
+  gainXp(50);
   sfx("win",4); confetti(120,["#2bd96b","#fff","#ffc53d"]); toast("<b>Day "+(r.day+1)+" claimed!</b> "+esc(DAILY[r.day].txt));
   G.checkAch(S).forEach(a=>toast(`<b>Achievement: ${esc(a.name)}</b><br>${rwText(a.rw)}`)); G.checkCollection(S);
   save(); renderTop(); renderNav(); renderDaily();
@@ -541,12 +713,33 @@ function renderAch(){
 }
 
 /* ---------- PROFILE ---------- */
+// Banners (not custom). need = rarity you must have found to use it
+const BANNERS=[
+  {n:"None",css:""},
+  {n:"Neon Night",css:"linear-gradient(135deg,#2b0b52,#ff4fd8)"},
+  {n:"Ocean",css:"linear-gradient(135deg,#032b4a,#00c6ff)"},
+  {n:"Forest",css:"linear-gradient(135deg,#0b3d1e,#3fdc7c)"},
+  {n:"Sunset",css:"linear-gradient(135deg,#ff5f6d,#ffc371)"},
+  {n:"Candy",css:"repeating-linear-gradient(45deg,#ff7ad1 0 18px,#ffc7ee 18px 36px)"},
+  {n:"Galaxy",css:"radial-gradient(#fff 1px,transparent 1.6px) 0 0/26px 26px,radial-gradient(#fff9 1px,transparent 1.4px) 13px 13px/26px 26px,linear-gradient(135deg,#0b0033,#4a1a7a)"},
+  {n:"Lava",css:"radial-gradient(circle at 30% 130%,#ff3d00,#5a0b00 60%,#1a0400)"},
+  {n:"Matrix",css:"repeating-linear-gradient(90deg,#001a06 0 10px,#00380f 10px 12px)"},
+  {n:"Gold",css:"linear-gradient(135deg,#6b4e00,#ffd54a 50%,#6b4e00)",need:6},
+  {n:"Holy",css:"radial-gradient(circle,#fffdf2,#ffe9a6 60%,#c9a227)",need:11},
+  {n:"ABTINIUM",css:"radial-gradient(circle at 70% 50%,#00ffa3,#003a26 60%,#001a10)",need:16},
+  {n:"Ibski Mountain",css:"linear-gradient(160deg,transparent 55%,#fff 55.5%,#dff4ff 70%),linear-gradient(200deg,transparent 50%,#eaf8ff 50.5%),linear-gradient(180deg,#bfe9ff,#3a6ea5)",need:22},
+  {n:"MIESKOOOOO!!!!",css:"linear-gradient(90deg,#ff00ff,#00e5ff,#ffe600,#ff0080,#ff00ff)",need:27},
+];
+const bnCss=i=>(BANNERS[i]&&BANNERS[i].css)||"";
 function renderProfile(){
   const myId=net.myUid(), mp=picOf(myId)||{};
-  $("pBanner").style.backgroundImage=safeImg(mp.banner)?`url(${mp.banner})`:""; $("pBanner").classList.toggle("has",safeImg(mp.banner));
-  $("pAv").innerHTML=pfpHTML(myId,S.avatar,120); $("picTools").hidden=!G.FEATURES.u11; $("pNick").textContent=S.nick; $("pTitle").textContent=S.title;
+  $("pBanner").style.background=safeImg(mp.banner)?`center/cover url(${mp.banner})`:bnCss(S.banner||0); $("pBanner").classList.toggle("has",safeImg(mp.banner)||!!bnCss(S.banner||0));
+  $("pAv").innerHTML=pfpHTML(myId,S.avatar,120); $("picTools").hidden=!G.FEATURES.u11||SAFE; $("pNick").textContent=S.nick; $("pTitle").textContent=S.title;
   $("pTitleSel").innerHTML=S.titles.map(t=>`<option ${t===S.title?"selected":""}>${esc(t)}</option>`).join("");
-  $("pAvs").innerHTML=[0,1,2,3,4,5,6,7].map(i=>`<button data-av="${i}" aria-pressed="${S.avatar===i}" aria-label="Avatar ${i+1}">${avatar(i,44)}</button>`).join("");
+  $("pAvs").innerHTML=Array.from({length:AV_COUNT},(_,i)=>{ const lock=avNeed(i)>0 && S.stats.best<avNeed(i);
+    return `<button data-av="${i}" aria-pressed="${S.avatar===i}" aria-label="Avatar ${i+1}" class="${lock?"locked":""}" title="${lock?"Find a "+TIERS[avNeed(i)].n+" item to unlock":""}">${avatar(i,44)}</button>`; }).join("");
+  $("pBns").innerHTML=BANNERS.map((b,i)=>{ const lock=(b.need||0)>0 && S.stats.best<b.need;
+    return `<button data-bn="${i}" aria-pressed="${(S.banner||0)===i}" class="${lock?"locked":""}" style="background:${b.css||"var(--panel2)"}" title="${lock?"Find a "+TIERS[b.need].n+" item to unlock":b.n}">${esc(b.n)}</button>`; }).join("");
   const best=S.stats.bestId>=0?ITEMS[S.stats.bestId]:null;
   const kv=[["Money",fmt(S.money)],["Total earned",fmt(S.stats.earned)],["Total spins",S.stats.spins.toLocaleString("en-US")],["Items sold",S.stats.sold.toLocaleString("en-US")],
     ["Rarest item",best?`<span class="tname t${best.t}">${esc(best.name)}</span>`:"None"],["Rebirths",S.rebirths],["Achievements",ACH.filter(a=>S.ach[a[0]]).length+" / "+ACH.length],
@@ -554,7 +747,43 @@ function renderProfile(){
   $("pStats").innerHTML=kv.map(([k,v])=>`<div><small>${k}</small><b>${v}</b></div>`).join("");
 }
 $("pTitleSel").addEventListener("change",e=>{ S.title=e.target.value; save(); renderTop(); renderProfile(); });
-$("pAvs").addEventListener("click",e=>{ const b=e.target.closest("[data-av]"); if(!b) return; S.avatar=+b.dataset.av; save(); renderTop(); renderProfile(); });
+$("pAvs").addEventListener("click",e=>{ const b=e.target.closest("[data-av]"); if(!b) return; if(b.classList.contains("locked")){ toast(b.title); return; } S.avatar=+b.dataset.av; save(); renderTop(); renderProfile(); publishNow(); });
+$("pBns").addEventListener("click",e=>{ const b=e.target.closest("[data-bn]"); if(!b) return; if(b.classList.contains("locked")){ toast(b.title); return; } S.banner=+b.dataset.bn; save(); renderProfile(); publishNow(); });
+
+/* ---------- SODA SHOP ---------- */
+function sodaArt(id,size){ const d=G.SODAS.find(x=>x.id===id), c=d.c, z=size||70, rb=id==="mies";
+  return `<svg viewBox="0 0 64 64" width="${z}" height="${z}" aria-hidden="true">${rb?`<defs><linearGradient id="sg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff00ff"/><stop offset=".5" stop-color="#00e5ff"/><stop offset="1" stop-color="#ffe600"/></linearGradient></defs>`:""}
+    <rect x="26" y="4" width="12" height="7" rx="2" fill="#ddd"/><path d="M25 11h14v7l6 9v29a4 4 0 0 1-4 4H23a4 4 0 0 1-4-4V27l6-9z" fill="${rb?"url(#sg)":c}" opacity=".95"/>
+    <rect x="19" y="32" width="26" height="14" fill="#fff" opacity=".85"/><path d="M27 39l3 3 7-7" stroke="${rb?"#ff00ff":c}" stroke-width="3" fill="none" stroke-linecap="round"/>
+    <path d="M23 22h5v32h-5z" fill="#fff" opacity=".25"/><circle cx="35" cy="52" r="1.6" fill="#fff" opacity=".7"/><circle cx="39" cy="48" r="1.2" fill="#fff" opacity=".7"/></svg>`; }
+const shopWin=()=>G.shopWindow(net.serverNowSync());
+function renderShop(){
+  const now=Date.now(), win=shopWin(), stock=G.shopStock(win), left=(win+1)*G.SHOP_EVERY-net.serverNowSync();
+  const mm=Math.floor(left/60000), ss=Math.floor(left%60000/1000);
+  const cards=stock.map(x=>{ const d=G.SODAS.find(y=>y.id===x.id), got=G.shopBought(S,win,x.id), rest=x.q-got, price=G.sodaPrice(S,x.id);
+    return `<div class="soda ${rest<=0?"out":""} ${d.id==="mies"?"mies":""}" style="--sc:${d.c}"><span class="left">${rest<=0?"SOLD OUT":rest+" left"}</span>${sodaArt(d.id,80)}<h3>${esc(d.n)}</h3><div class="muted">${d.d}</div>
+      <button class="btn ${S.money>=price&&rest>0?"acc":""}" data-buysoda="${d.id}" ${S.money<price||rest<=0?"disabled":""} style="width:100%">Buy · ${fmt(price)}</button></div>`; }).join("");
+  const inv=G.SODAS.filter(d=>S.sodaInv&&S.sodaInv[d.id]>0).map(d=>`<div class="chip">${sodaArt(d.id,32)}<b>${esc(d.n)}</b> x${S.sodaInv[d.id]}<button class="btn sm green" data-drink="${d.id}">Drink</button></div>`).join("");
+  const act=G.SODAS.filter(d=>S.sodas&&S.sodas[d.id]>now).map(d=>{ const t=Math.ceil((S.sodas[d.id]-now)/1000); return `<div class="chip">${sodaArt(d.id,28)}<b>${esc(d.n)}</b> ${d.mult}x · ${Math.floor(t/60)}:${String(t%60).padStart(2,"0")}</div>`; }).join("");
+  $("shopBody").innerHTML=`<div class="shopTop"><p class="muted" style="margin:0;max-width:640px">Sodas give you extra luck for a while. The shop restocks every 5 minutes, and <b>everyone</b> sees the same stock. Rare sodas are rare in the shop too. Watch out for the MIESKOOOOO!!!! Soda! Only your strongest soda counts, and drinking the same soda again adds more time.</p>
+    <div class="shopTimer">Restock in ${mm}:${String(ss).padStart(2,"0")}</div></div>
+    <div class="sodaGrid">${cards}</div>
+    <h2 style="margin:24px 0 4px">Your sodas</h2>${inv?`<div class="myS">${inv}</div>`:`<p class="muted">You don't have any sodas. Buy some above!</p>`}
+    ${act?`<h2 style="margin:20px 0 4px">Active now</h2><div class="myS">${act}</div>`:""}`;
+}
+$("shopBody").addEventListener("click",e=>{
+  const b=e.target.closest("button"); if(!b) return;
+  if(b.dataset.buysoda){ const r=G.buySoda(S,b.dataset.buysoda,shopWin());
+    if(!r.ok){ toast(r.reason==="money"?"Not enough money.":r.reason==="sold out"?"Sold out! Wait for the next restock.":"That soda isn't in stock anymore."); renderShop(); return; }
+    sfx("win",3); toast("<b>Bought!</b> Drink it under \"Your sodas\"."); save(); renderTop(); renderShop(); }
+  if(b.dataset.drink){ const r=G.drinkSoda(S,b.dataset.drink,Date.now()); if(r.ok){ gainXp(5); sfx("win",5); confetti(80,[G.SODAS.find(d=>d.id===b.dataset.drink).c,"#fff"]); toast("<b>Glug glug!</b> Your luck is boosted. 🥤"); save(); renderTop(); renderShop(); } }
+});
+// tick: update the timer, and tell everyone when something rare is in stock
+let lastShopWin=null;
+setInterval(()=>{ if(!S||!net) return; const w=shopWin();
+  if(lastShopWin!==null && w!==lastShopWin){ const st=G.shopStock(w), best=st.map(x=>G.SODAS.findIndex(d=>d.id===x.id)).sort((a,b)=>b-a)[0];
+    if(best>=4){ const d=G.SODAS[best]; toast(`<b>🛒 Shop restocked!</b> ${d.id==="mies"?"⚠️ The <b>MIESKOOOOO!!!! Soda</b> is in stock!!!":esc(d.n)+" is in stock!"}`,d.id==="mies"?16:8); } }
+  lastShopWin=w; if(view==="shop") renderShop(); else if(view==="spin") renderTop(); },1000);
 
 /* ---------- SETTINGS ---------- */
 const NICK_RE=/^[A-Za-z0-9_]{3,16}$/;
@@ -567,9 +796,9 @@ function turboInfo(lv){ return lv===0?"no Turbo":"Turbo "+ROMAN[lv]+" · "+(lv>=
 function renderSpeed(){ $("sSpeed").max=G.maxSpeed(S);
   const lv=G.turboLv(S); $("turbo2Row").hidden=true; $("turboRow").hidden=!G.FEATURES.u11;
   $("turboTxt").textContent=lv?"You have "+turboInfo(lv):"Buy Turbo to spin faster. 3 levels: Turbo I to Turbo III.";
-  $("turboOn").hidden=lv<G.TURBO_MAX; $("turboBuy").hidden=lv>=G.TURBO_MAX;
+  $("turboOn").style.display=lv<G.TURBO_MAX?"none":""; $("turboBuy").hidden=lv>=G.TURBO_MAX;
   if(lv<G.TURBO_MAX){ const c=G.TURBO_COSTS[lv]; $("turboBuy").textContent="Buy Turbo "+ROMAN[lv+1]+" · "+fmt(c); $("turboBuy").disabled=S.money<c; $("turboBuy").title=turboInfo(lv+1); }
-  const v=Math.min(S.settings.autoSpeed??50,G.maxSpeed(S)); $("sSpeed").value=v; $("sSpeedVal").textContent=v+"%"; $("sPopRow").hidden=v<70; $("sPop").checked=!!S.settings.rarityPop; $("sAnti").checked=!!S.settings.antiStop; }
+  const v=Math.min(S.settings.autoSpeed??50,G.maxSpeed(S)); $("sSpeed").value=v; $("sSpeedVal").textContent=v+"%"; $("sPopRow").hidden=v<70; $("sPop").checked=!!S.settings.rarityPop; $("sAnti").checked=!!S.settings.antiStop; $("sAntiLv").checked=!!S.settings.antiLevel; }
 $("turboBuy").addEventListener("click",()=>{ const r=G.buyTurbo(S); if(r.ok){ sfx("win",Math.min(11,5+r.level)); toast("<b>⚡ Turbo "+ROMAN[r.level]+" unlocked!</b> "+turboInfo(r.level)); if(r.level>=2&&(S.settings.autoSpeed??50)<G.maxSpeed(S)) S.settings.autoSpeed=G.maxSpeed(S); save(); cloudSave(true); renderTop(); renderSpeed(); } else toast(r.reason==="max"?"You already have Turbo III, the max!":"Not enough money."); });
 $("sAnti").addEventListener("change",e=>{
   if(!e.target.checked){ S.settings.antiStop=false; save(); toast("Anti-Stop is off. Auto Spin will stop and show big popups again."); return; }
@@ -578,19 +807,29 @@ $("sAnti").addEventListener("change",e=>{
     <p class="muted">Auto Spin will never stop and the big popups won't show. You'll only see a small "You got LEGENDARY!" message and a notification.</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn green" id="antiOn" style="flex:1">TURN ON</button><button class="btn red" data-close style="flex:1">KEEP OFF</button></div>`);
 });
+// Anti-Level-Stop: no big LEVEL UP screen, just a small message (asks first, like Anti-Stop)
+$("sAntiLv").addEventListener("change",e=>{
+  if(!e.target.checked){ S.settings.antiLevel=false; save(); toast("Anti-Level-Stop is off. You'll see the big LEVEL UP screen again."); return; }
+  e.target.checked=false;
+  openModal(`<h2 style="color:#ffc53d">⚠️ WARNING</h2><p>If you turn this on, you <b>won't see the LEVEL UP screen</b> or the short explanations when new tabs unlock.</p>
+    <p class="muted">You'll only see a small "You leveled up!" message, and new tabs will glow in the menu.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn green" id="antiLvOn" style="flex:1">TURN ON</button><button class="btn red" data-close style="flex:1">KEEP OFF</button></div>`);
+});
+document.addEventListener("click",e=>{ if(e.target.id!=="antiLvOn") return; S.settings.antiLevel=true; save(); $("sAntiLv").checked=true; closeModal(); toast("<b>Anti-Level-Stop is ON.</b> Level ups only show a small message."); });
 document.addEventListener("click",e=>{ if(e.target.id!=="antiOn") return; S.settings.antiStop=true; save(); $("sAnti").checked=true; closeModal(); toast("<b>Anti-Stop is ON.</b> Auto Spin won't stop for rare items."); });
 $("sSpeed").addEventListener("input",e=>{ const was=(S.settings.autoSpeed??50)>=70; S.settings.autoSpeed=+e.target.value; save(); renderSpeed(); if(!was && S.settings.autoSpeed>=70) toast("<b>Unlocked:</b> rarity popup setting!"); });
 $("sPop").addEventListener("change",e=>{ S.settings.rarityPop=e.target.checked; save(); });
 function renderSettings(){
   renderSpeed(); renderAnnShow(); renderTracks();
   $("sNick").value=S.nick; $("sMusic").value=S.settings.music; $("sSfx").value=S.settings.sfx;
-  $("sMute").checked=S.settings.mute; $("sShake").checked=S.settings.shake; $("sReduce").checked=S.settings.reduce; $("sTheme").value=S.settings.theme;
+  $("sMute").checked=S.settings.mute||sdkMuted; $("sMute").disabled=sdkMuted; $("sMute").title=sdkMuted?"Sound is muted by CrazyGames":""; $("sShake").checked=S.settings.shake; $("sReduce").checked=S.settings.reduce; $("sTheme").value=S.settings.theme;
   renderAccount();
   try{ $("sCode").value=btoa(unescape(encodeURIComponent(JSON.stringify(S)))); }catch(e){ $("sCode").value=""; }
 }
 $("sNickBtn").addEventListener("click",async()=>{
   const v=$("sNick").value.trim();
   if(!NICK_RE.test(v)){ $("sNickMsg").textContent="Use 3 to 16 letters, numbers or _."; return; }
+  if(badNick(v)){ $("sNickMsg").textContent="That nickname isn't allowed. Please pick a nice one."; return; }
   if(v===S.nick){ $("sNickMsg").textContent="That's already your nickname."; return; }
   $("sNickMsg").textContent="Checking…";
   const r=await net.claimNick(v,S.nick);
@@ -617,22 +856,80 @@ $("sLoad").addEventListener("click",()=>{
   }catch(e){ $("sMsg").textContent="That code doesn't look right. Check you copied all of it."; }
 });
 let resetArm=0;
-$("sReset").addEventListener("click",()=>{
-  if(Date.now()-resetArm>4000){ resetArm=Date.now(); $("sMsg").textContent="This deletes ALL progress. Click Reset game again within 4 seconds to confirm."; return; }
-  if(S.escrow){ $("sMsg").textContent="Finish or cancel your trade first."; return; }
-  stopAuto(); const n=S.nick, c=S.created; S=G.newState(n); S.created=c; shownMoney=0; resetArm=0; save(); cloudSave(true); publishNow(); applySettings(); renderTop(); renderNav(); renderSettings(); $("sMsg").textContent="Progress reset. Your nickname is kept.";
+$("sResetAll").addEventListener("click",()=>{
+  if(S.escrow){ toast("Finish or cancel your trade first."); return; }
+  sfx("bad");
+  openModal(`<div class="bigWarn"><h2>⚠️⚠️ WARNING ⚠️⚠️</h2>
+    <p style="text-align:center;font-size:18px;margin:0"><b>Are you REALLY sure you want to reset ALL your progress?</b></p>
+    <div class="wbox">You will lose <b>EVERYTHING</b>: money, items, machines, levels, pets, sodas, rebirths, achievements and your collection.<br><b>This can NOT be undone!</b></div>
+    <p class="muted" style="text-align:center;margin:0 0 12px">You keep your nickname and your settings. The tutorial starts again.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn green" data-close style="flex:1">NO, KEEP MY PROGRESS</button><button class="btn red" id="resetGo" style="flex:1" disabled>Wait 3…</button></div></div>`);
+  let n=3; const t=setInterval(()=>{ n--; const b=$("resetGo"); if(!b){ clearInterval(t); return; }
+    if(n>0) b.textContent="Wait "+n+"…"; else { clearInterval(t); b.disabled=false; b.textContent="YES, RESET EVERYTHING"; } },1000);
+});
+document.addEventListener("click",async e=>{ if(e.target.id!=="resetGo"||e.target.disabled) return;
+  closeModal(); stopAuto();
+  const keep={id:S.id, nick:S.nick, created:S.created, settings:S.settings};
+  S=G.newState(keep.nick); S.id=keep.id; S.created=keep.created; S.settings={...S.settings,...keep.settings};
+  shownMoney=0; lastLv=1; dirty=true; save(); cloudSave(true); publishNow();
+  applySettings(); renderTop(); renderNav(); go("spin");
+  toast("<b>🗑️ All progress was reset.</b> A fresh start!");
+  S.tut2=true; setTimeout(()=>{ $("tutAsk").hidden=false; },700);   // the tutorial again
 });
 
+
 /* ---------- welcome ---------- */
-function showWelcome(){ renderRestore("wRestore"); $("welcome").hidden=false; $("wNick").value=""; $("wNick").focus(); }
+function showWelcome(){ if(CG){ autoStart(); return; } renderRestore("wRestore"); $("welcome").hidden=false; $("wNick").value=""; $("wNick").focus(); }
+// CrazyGames version: no "enter your nickname" screen. We use your CrazyGames username,
+// or an automatic name like Player4821 if you aren't logged in on CrazyGames.
+function cleanNick(n){ let x=String(n||"").replace(/[^A-Za-z0-9_]/g,"").slice(0,16); if(x.length<3||badNick(x)) return ""; return x; }
+async function cgUsername(){ try{ if(CGSDK&&CGSDK.user){ const u=await within(CGSDK.user.getUser(),4000,null); if(u&&u.username) return u.username; } }catch(e){} return ""; }
+// Started as a guest (Player1234) and then logged in on CrazyGames? Switch to the CrazyGames username.
+// Names the player picked themselves are never changed.
+let cgSyncing=false;
+async function syncCgNick(user){
+  if(!CG||!S||cgSyncing||!/^Player\d{4}$/.test(S.nick)) return;
+  cgSyncing=true;
+  try{
+    const testNick=MOCK?new URLSearchParams(location.search).get("cgnick"):null;   // only for testing
+    const base=cleanNick(testNick||(user&&user.username)||await cgUsername()); if(!base) return;
+    const rnd=()=>String(1000+Math.floor(Math.random()*9000));
+    for(const name of [base, base.slice(0,12)+rnd(), base.slice(0,12)+rnd()]){
+      const r=await net.claimNick(name,S.nick);
+      if(r==="ok"){ S.nick=name; save(); cloudSave(true); publishNow(); renderTop(); if(view==="settings") renderSettings();
+        toast("<b>Hi "+esc(name)+"!</b> You now use your CrazyGames name."); return; }
+      if(r!=="taken") return;
+    }
+  }catch(e){ console.warn("CrazyGames name not used",e); } finally{ cgSyncing=false; }
+}
+async function autoStart(){
+  $("loading").hidden=false; $("loadMsg").textContent="Getting your name…";
+  const rnd=()=>String(1000+Math.floor(Math.random()*9000));
+  const testNick=MOCK?new URLSearchParams(location.search).get("nick"):null;   // only for testing (?mock&nick=Name)
+  const base=cleanNick(testNick||await cgUsername());
+  const tries=base ? [base, base.slice(0,12)+rnd(), base.slice(0,12)+rnd()] : ["Player"+rnd(),"Player"+rnd(),"Player"+rnd()];
+  for(const name of tries){
+    $("wNick").value=name; $("wMsg").textContent="";
+    await startGame();
+    if(S){ $("loading").hidden=true; return; }
+    if(!/taken/i.test($("wMsg").textContent)) break;     // something else went wrong: let the player type a name
+  }
+  $("loading").hidden=true; renderRestore("wRestore"); $("welcome").hidden=false; $("wNick").focus();
+}
 let starting=false;
 async function startGame(){
   const v=$("wNick").value.trim();
   if(!NICK_RE.test(v)){ $("wMsg").textContent="Nickname must be 3 to 16 letters, numbers or _."; $("wMsg").style.color="var(--bad)"; sfx("bad"); return; }
+  if(badNick(v)){ $("wMsg").textContent="That nickname isn't allowed. Please pick a nice one."; $("wMsg").style.color="var(--bad)"; sfx("bad"); return; }
   if(starting) return; starting=true; $("wStart").disabled=true; $("wMsg").textContent="Checking name…";
   let r=await within(net.claimNick(v,null),10000,"error");
   if(r==="error"){ $("wMsg").textContent="Still trying…"; await new Promise(x=>setTimeout(x,1500)); r=await within(net.claimNick(v,null),12000,"error"); }
   starting=false; $("wStart").disabled=false;
+  if(r==="full") setTimeout(()=>setSleeping(true),500);
+  if(SAFE && (r==="full"||r==="error") && !isOwnerNick(v)){
+    S=G.newState(v); S.id=net.myUid(); S.nickPending=true; shownMoney=0; save(); $("welcome").hidden=true; boot(); startMusic();
+    return;
+  }
   if(r==="full"){ $("wMsg").textContent="The game server is too busy right now. Please try again in a few minutes."; $("wMsg").style.color="var(--bad)"; return; }
   if(r==="taken"){ $("wMsg").textContent="⚠ "+v+" is already taken. Try another nickname."; $("wMsg").style.color="var(--bad)"; sfx("bad"); return; }
   if(r!=="ok"){ $("wMsg").textContent="Couldn't create the account right now. Wait a moment and press Start again."; $("wMsg").style.color="var(--bad)"; return; }
@@ -646,6 +943,7 @@ $("wNick").addEventListener("input",()=>{ const v=$("wNick").value.trim(); const
   clearTimeout(nickT);
   if(!v){ m.textContent="3 to 16 letters, numbers or _"; return; }
   if(!NICK_RE.test(v)){ m.textContent="Only letters, numbers or _, 3 to 16 long."; return; }
+  if(badNick(v)){ m.textContent="That nickname isn't allowed."; m.style.color="var(--bad)"; return; }
   m.textContent="Checking…";
   nickT=setTimeout(async()=>{ const o=await net.nickOwner(v).catch(()=>undefined); if($("wNick").value.trim()!==v) return;
     if(o===undefined){ m.textContent="Couldn't check right now."; }
@@ -653,9 +951,22 @@ $("wNick").addEventListener("input",()=>{ const v=$("wNick").value.trim(); const
     else { m.textContent="✓ "+v+" is available!"; m.style.color="var(--good)"; } },350);
 });
 
+// Everyone gets asked about the 2.0 tutorial once (new players and old players). Waits until popups are closed.
+function askTutorial(){ S.tut2=true; save();
+  const t=setInterval(()=>{ if($("modal").hidden && $("rulesOvl").hidden && $("welcome").hidden && tutI<0){ clearInterval(t); $("tutAsk").hidden=false; } },400); }
 function boot(){
+  if(S.justWiped){ delete S.justWiped; save(); setTimeout(()=>{
+    openModal(`<h2>🆕 RNG Simulator 2.0!</h2><p>The game got a <b>huge update</b>: levels, a new tutorial, a goal bar, better spins and more!</p>
+      <p>To make it fair, <b>everyone starts fresh</b>: all progress was reset one time. Your nickname is still yours. Good luck! 🍀</p>
+      <button class="btn green" data-close style="width:100%">Let's go!</button>`);
+  },600); }
+  if(!S.tut2) askTutorial();
+  if(G.fixLevels(S)) save();
+  lastLv=G.xpLevel(S.xp).level;
+  if(sleeping){ $("sleepBar").hidden=false; $("sleepBar").innerHTML=sleepMsg(); }
+  if(SAFE && !S.settings.cgAnn){ S.settings.cgAnn=true; if(!isOwnerNick(S.nick)) S.settings.annShow=TIERS.map((_,t)=>t).slice(4).map(()=>false); save(); }
   const tr=G.turboRefund(S); if(tr>0){ save(); setTimeout(()=>toast("<b>⚡ Turbo IV to X were removed</b> (too laggy). Turbo III is the max now, and you got "+fmt(tr)+" back!"),1500); }
-  applySettings(); startOnline(); checkRules();
+  applySettings(); startOnline(); checkRules(); cgGameplayStart(); setTimeout(()=>syncCgNick(),1500);
   const h=location.hash.slice(1); view=VIEWS.some(v=>v[0]===h)?h:"spin";
   renderTop(); go(view);
 }
@@ -667,15 +978,20 @@ let ONLINE=null, ONLINE_LIST=[];   // live list from the Realtime Database (null
 const isOnline=p=>p && (ONLINE ? ONLINE.has(p.id) : (p.lastSeen && net.serverNowSync()-p.lastSeen<70000));
 let lastPub=0, pubBusy=false;
 function pubData(){
-  return {nick:S.nick, nickLower:S.nick.toLowerCase(), avatar:S.avatar, title:S.title, created:S.created, money:Math.floor(S.money), spins:S.stats.spins,
+  return {nick:S.nick, nickLower:S.nick.toLowerCase(), avatar:S.avatar, banner:S.banner||0, title:S.title, created:S.created, money:Math.floor(S.money), spins:S.stats.spins,
     bestId:S.stats.bestId, bestTier:S.stats.best, bestScore:S.stats.bestId>=0?Math.round(G.baseOdds(S.stats.bestId)):0, rebirths:S.rebirths,
-    collPct:Math.round(G.collectionPct(S)*1000)/10, trades:S.stats.trades||0, earned:Math.floor(S.stats.earned), achN:Object.keys(S.ach).length, tradeFrom:S.settings.tradeFrom};
+    collPct:Math.round(G.collectionPct(S)*1000)/10, trades:S.stats.trades||0, earned:Math.floor(S.stats.earned), achN:Object.keys(S.ach).length, tradeFrom:S.settings.tradeFrom,
+    ...lbCopy()};
 }
+// 2.0 leaderboards use new field names (s2_money...), so profiles from before the fresh start don't show up anymore
+function lbCopy(){ const o={money:Math.floor(S.money), spins:S.stats.spins, bestScore:S.stats.bestId>=0?Math.round(G.baseOdds(S.stats.bestId)):0, rebirths:S.rebirths,
+  collPct:Math.round(G.collectionPct(S)*1000)/10, trades:S.stats.trades||0, earned:Math.floor(S.stats.earned), achN:Object.keys(S.ach).length, level:G.xpLevel(S.xp).level};
+  const r={}; for(const k in o) r["s2_"+k]=o[k]; return r; }
 let presencePing=null;
 async function publishNow(){
   if(presencePing) presencePing();
   if(!S||pubBusy) return; pubBusy=true; lastPub=Date.now();
-  const job=net.publish(pubData()).catch(()=>{});
+  const job=net.publish(pubData()).then(()=>{ if(sleeping && !new URLSearchParams(location.search).has("sleep")) setSleeping(false); },noteErr);
   await within(job,30000,null);
   pubBusy=false;
 }
@@ -689,8 +1005,13 @@ function pName(p){ return p?esc(p.nick||"Player")+ownerTag(p):"Unknown player"; 
 function startOnline(){
   if(onlineStarted) return; onlineStarted=true;
   publishNow();
+  // CrazyGames: a nickname that couldn't be saved (server full) is tried again every 2 minutes
+  const retryNick=async()=>{ if(!S||!S.nickPending) return; const r=await within(net.claimNick(S.nick,null),10000,"error"); if(r==="full") setSleeping(true);
+    if(r==="ok"){ S.nickPending=false; save(); }
+    else if(r==="taken"){ S.nickPending=false; save(); toast("<b>Someone else already has the nickname "+esc(S.nick)+".</b> Please pick a new one in Settings."); } };
+  if(SAFE){ setTimeout(retryNick,20000); setInterval(retryNick,120000); }
   // Leaderboard profile: every 3 minutes is enough (it used to be every 25 s and used up the free limit)
-  setInterval(()=>{ if(Date.now()-lastPub>(ONLINE?180000:25000)) publishNow(); },5000);
+  setInterval(()=>{ if(Date.now()-lastPub>(SAFE?600000:ONLINE?180000:25000)) publishNow(); },5000);
   const showCount=n=>{ $("tbOnline").innerHTML=`<span class="on yes"></span>${n} online`; };
   const cnt=async()=>{ if(ONLINE) return; try{ showCount(await net.countOnline()); }catch(e){} };
   const presInfo=()=>({nick:S.nick, avatar:S.avatar||0, title:S.title||""});
@@ -705,7 +1026,7 @@ function startOnline(){
       showCount(ONLINE.size);
     });
   });
-  net.watchAnnouncements(onAnnouncements);
+  net.watchAnnouncements(onAnnouncements,{msgsOnly:SAFE});
   net.watchInvites(onInvites);
   net.watchFriends(onFriends);
   recoverTrade();
@@ -724,7 +1045,7 @@ function annText(a){
   return `🌍 GLOBAL: ${esc(a.nick)}${tagFor(a.nick)} just rolled ${esc(it?it.name:"?")} (${tn}), ${esc(a.odds)}!<small>on ${esc(a.machine)} · worth ${fmt(+a.value||0)}</small>`;
 }
 function onAnnouncements(list){
-  annList=list.filter(a=>a.kind==="msg"||(a.tier>=4&&a.tier<=16));
+  annList=list.filter(a=>a.kind==="msg"||(a.tier>=4&&a.tier<TIERS.length));
   if(annSeen===null){ annSeen=new Set(annList.map(a=>a.id)); }
   else for(const a of annList.slice().reverse()) if(!annSeen.has(a.id)){ annSeen.add(a.id); showAnn(a); }
   if(view==="leaderboards") renderFeed();
@@ -759,7 +1080,7 @@ async function openProfile(uid){
   const kv=[["Money",fmt(p.money||0)],["Total spins",(p.spins||0).toLocaleString("en-US")],["Rarest item",best?`<span class="tname t${best.t}">${esc(best.name)}</span>`:"None"],["Rebirths",p.rebirths||0],
     ["Achievements",(p.achN||0)+" / "+ACH.length],["Collection",(p.collPct||0)+"%"],["Trades",p.trades||0],["Joined",p.created?new Date(p.created).toLocaleDateString():"?"]];
   const pics=await loadPics(uid);
-  openModal(`${safeImg(pics.banner)?`<div class="mbanner" style="background-image:url(${pics.banner})"></div>`:""}<div style="text-align:center">${pfpHTML(uid,p.avatar||0,96)}<h2 style="margin:10px 0 2px">${pName(p)}</h2>
+  openModal(`${safeImg(pics.banner)?`<div class="mbanner" style="background-image:url(${pics.banner})"></div>`:bnCss(p.banner||0)?`<div class="mbanner" style="background:${bnCss(p.banner||0)}"></div>`:""}<div style="text-align:center">${pfpHTML(uid,p.avatar||0,96)}<h2 style="margin:10px 0 2px">${pName(p)}</h2>
     <div class="muted">${esc(p.title||"")}</div><div style="margin:6px 0 14px"><span class="on ${isOnline(p)?"yes":""}"></span>${isOnline(p)?"Online":"Offline"}</div></div>
     <div class="kv">${kv.map(([k,v])=>`<div><small>${k}</small><b>${v}</b></div>`).join("")}</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px">${mine?"":`<button class="btn sm blue" data-tradeuid="${esc(uid)}">Send Trade Invite</button>`}${frBtn}${mine||!(reportsLive()||amOwner())?"":`<button class="btn sm red" data-report="${esc(uid)}" data-rnick="${esc(p.nick||"")}">Report</button>`}${!mine&&amOwner()&&(safeImg(pics.pfp)||safeImg(pics.banner))?`<button class="btn sm red" data-rmpic="${esc(uid)}">Remove picture</button>`:""}<button class="btn sm" data-close style="margin-left:auto">Close</button></div>`);
@@ -937,6 +1258,7 @@ function playerRow(p,extra){
 }
 function tradeBtn(p){ return p.id===net.myUid()?'<span class="muted">You</span>':`<button class="btn sm blue" data-tradeuid="${esc(p.id)}">Trade</button>`; }
 async function loadOnlineList(){
+  if(SAFE){ $("tOnlineH").style.display="none"; $("tOnline").style.display="none"; return; }
   const l=ONLINE?ONLINE_LIST.filter(p=>p.nick).slice(0,50):await net.listOnline().catch(()=>null);
   if(!l){ $("tOnline").innerHTML='<span class="muted">Couldn\'t load players.</span>'; return; }
   $("tOnline").innerHTML=l.length?l.map(p=>playerRow(p,tradeBtn(p))).join(""):'<span class="muted">Nobody else is online.</span>';
@@ -989,7 +1311,7 @@ searchBox("fSearch","fResults",p=>{
 /* ---------- LEADERBOARDS ---------- */
 const LB=[["money","Richest",p=>fmt(p.money||0)],["spins","Most spins",p=>(p.spins||0).toLocaleString("en-US")],
   ["bestScore","Rarest item",p=>{const it=ITEMS[p.bestId]; return it?`<span class="tname t${it.t}">${esc(it.name)}</span> <span class="muted">${oneIn(1/(p.bestScore||1))}</span>`:"—"}],
-  ["rebirths","Most rebirths",p=>p.rebirths||0],["collPct","Collection",p=>(p.collPct||0)+"%"],["trades","Most trades",p=>p.trades||0],["earned","Total earned",p=>fmt(p.earned||0)]];
+  ["rebirths","Most rebirths",p=>p.rebirths||0],["collPct","Collection",p=>(p.collPct||0)+"%"],["trades","Most trades",p=>p.trades||0],["earned","Total earned",p=>fmt(p.earned||0)],["level","Highest level",p=>"Level "+(p.s2_level||1)]];
 let lbField="money";
 $("lbTabs").addEventListener("click",e=>{ const b=e.target.closest("[data-lb]"); if(b){ lbField=b.dataset.lb; renderLB(); } });
 async function renderLB(){
@@ -997,9 +1319,9 @@ async function renderLB(){
   const def=LB.find(x=>x[0]===lbField); $("lbHead").textContent=def[1];
   renderFeed();
   const f0=lbField, c=lbCache[f0];
-  const rows0=(c&&Date.now()-c.t<60000)?c.rows:await within(net.leaderboard(f0),8000,null);
+  const rows0=(c&&Date.now()-c.t<(SAFE?300000:60000))?c.rows:await within(net.leaderboard("s2_"+f0,SAFE?13:55).catch(e=>{ noteErr(e); return null; }),8000,null);
   if(rows0&&!(c&&c.rows===rows0)) lbCache[f0]={rows:rows0,t:Date.now()};
-  const rows=rows0?rows0.filter(p=>!isOwnerNick(p.nick)).slice(0,50):null;   // owners are hidden from leaderboards, so it stays fair
+  const rows=rows0?rows0.filter(p=>!isOwnerNick(p.nick)).slice(0,SAFE?10:50):null;   // CrazyGames: top 10 only. Owners are hidden from leaderboards, so it stays fair
   if(lbField!==def[0]) return;
   $("lbBody").innerHTML=!rows?'<tr><td colspan="3" class="muted">Couldn\'t load the leaderboard.</td></tr>':rows.length?rows.map((p,i)=>`<tr class="${p.id===net.myUid()?"me":""}"><td>${i+1}</td><td><span class="on ${isOnline(p)?"yes":""}"></span><button class="nk" data-profile="${esc(p.id)}">${pName(p)}</button></td><td>${def[2](p)}</td></tr>`).join(""):'<tr><td colspan="3" class="muted">No players yet.</td></tr>';
 }
@@ -1009,7 +1331,10 @@ const lbCache={};
 $("sAnn").addEventListener("change",e=>{ S.settings.annSound=e.target.checked; save(); });
 $("sTrade").addEventListener("change",e=>{ S.settings.tradeFrom=e.target.value; save(); publishNow(); });
 function renderAccount(){
+  if(CG) $("sLinkRow").style.display="none";
+  if(SAFE){ const r=$("sAnnShow").closest(".set"); if(r) r.style.display="none"; }
   $("sAnn").checked=S.settings.annSound; $("sTrade").value=S.settings.tradeFrom;
+  if(CG){ $("sAcc").textContent="Your game is saved in this browser. To move it to another device, copy your save code below."; return; }
   $("sAcc").textContent = ME.google ? "Your game is saved to "+ME.email+". Use Log in with Google on any device to play it." : "Right now your game only lives in this browser. Log in with Google to keep it safe and play on other devices.";
   $("sLink").hidden=ME.google;
   renderRestore("sRestore");
@@ -1155,7 +1480,7 @@ function onCmds(list){
 function annVisible(a){ if(a.kind==="msg") return true; const sh=S&&S.settings.annShow; return !sh || sh[a.tier-4]!==false; }
 function renderAnnShow(){
   const sh=S.settings.annShow||[true,true,true,true,true,true];
-  $("sAnnShow").innerHTML=[4,5,6,7,8,9,10,11,12,13,14,15,16].filter(t=>t<=G.maxRollTier()).map(t=>`<label class="t${t}"><input type="checkbox" data-ann="${t}" ${sh[t-4]!==false?"checked":""}><span class="tname">${TIERS[t].n}</span></label>`).join("");
+  $("sAnnShow").innerHTML=TIERS.map((_,t)=>t).slice(4).filter(t=>t<=G.maxRollTier()).map(t=>`<label class="t${t}"><input type="checkbox" data-ann="${t}" ${sh[t-4]!==false?"checked":""}><span class="tname">${TIERS[t].n}</span></label>`).join("");
 }
 $("sAnnShow").addEventListener("change",e=>{ const c=e.target.closest("[data-ann]"); if(!c) return; S.settings.annShow=S.settings.annShow||[true,true,true,true,true,true]; S.settings.annShow[+c.dataset.ann-4]=c.checked; save(); });
 
@@ -1319,11 +1644,11 @@ $("crafterBody").addEventListener("click",async e=>{
     const iv=setInterval(()=>sfx("tick"),120);
     await new Promise(r=>setTimeout(r,S.settings.reduce?100:1400));
     clearInterval(iv); $("cBench").classList.remove("forging");
-    const r=G.craft(S,craftA,craftB,Date.now()); crafting=false;
+    const r=G.craft(S,craftA,craftB,Date.now()); crafting=false; if(r&&r.ok) gainXp(5);
     if(!r.ok){ toast(r.reason==="money"?"You need "+fmt(G.CRAFT_COST)+" to craft.":"Those items can't be crafted together."); renderCrafter(); return; }
     craftA=craftB=null;
     const it=r.item;
-    if(it.t>=4) net.announce({nick:S.nick, itemId:it.id, tier:it.t, odds:"Crafted", machine:"the Crafter", value:it.price}).catch(()=>{});
+    if(it.t>=4 && !SAFE) net.announce({nick:S.nick, itemId:it.id, tier:it.t, odds:"Crafted", machine:"the Crafter", value:it.price}).catch(()=>{});
     G.checkAch(S).forEach(a=>toast(`<b>Achievement: ${esc(a.name)}</b><br>${rwText(a.rw)}`)); G.checkCollection(S);
     save(); cloudSave(true); publishNow(); renderTop(); renderCrafter();
     if(it.t>=6 && !S.settings.antiStop) showReveal(it,null,{oddsText:"Crafted",where:"the Crafter"});
@@ -1439,6 +1764,12 @@ $("picReset").addEventListener("click",async()=>{ if(!net.rtdbOk()) return; awai
 /* ================= GLOBAL CHAT ================= */
 let chatUnsub=null, chatMsgs=null, lastChatSend=0;
 const BAD=["fuck","shit","bitch","dick","pussy","cunt","nigger","nigga","faggot","retard","whore","slut","kys","fitta","kuk","hora","jävla","javla","helvete","bög"];
+// Long bad words are blocked anywhere in a nickname. Short ones (like "kys" or "kuk") only when they are a whole part,
+// so normal names like "LuckyStar" are allowed.
+function badNick(n){
+  const norm=t=>t.toLowerCase().replace(/0/g,"o").replace(/1/g,"i").replace(/3/g,"e").replace(/4/g,"a").replace(/5/g,"s");
+  const x=norm(n).replace(/_/g,""), parts=norm(n).split(/[_]+/).concat(n.split(/(?=[A-Z])/).map(norm));
+  return BAD.some(w=> w.length>=5 ? x.includes(w) : parts.includes(w) || x===w); }
 function cleanText(t){ let x=t; for(const w of BAD){ x=x.replace(new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"),"gi"),"*".repeat(w.length)); } return x; }
 const LINK=/(https?:|www\.|\.(com|net|org|se|io|gg|xyz|ru)\b|discord\.gg)/i;
 function chatMuted(){ const m=(CFG.muted||{})[net.myUid()]; return m&&m>net.serverNowSync()?m:0; }
@@ -1486,7 +1817,37 @@ $("chatList").addEventListener("click",async e=>{
 });
 
 /* ================= SPIN PETS ================= */
-let petBusy=false;
+let petBusy=false, petAuto=false;
+// one pet spin (fast = shorter animation, used by Auto Spin). Returns the pet, or null if it couldn't spin.
+async function petSpinOnce(fast){
+  if(petBusy) return null;
+  petBusy=true; const b=$("petSpin"); if(b) b.disabled=true; const st=$("petStage"); const all=G.PETS;
+  const iv=setInterval(()=>{ if(st) st.innerHTML=petCard(all[Math.floor(Math.random()*Math.min(all.length,20))]); sfx("tick"); },80);
+  await new Promise(r=>setTimeout(r,S.settings.reduce?80:fast?350:900)); clearInterval(iv);
+  const r=G.spinPet(S,Date.now()); petBusy=false; if(r.ok) gainXp(3);
+  if(!r.ok){ toast("You need "+fmt(G.PET_SPIN)+" to spin a pet."); if(view==="pets") renderPets(); return null; }
+  S.lastPet=r.pet.id; sfx("win",r.pet.t);
+  if(r.pet.t>=(fast?6:4)){ confetti(fast?60:140,[TIERS[r.pet.t].c,"#fff"]); toast(`<b>🐾 ${TIERS[r.pet.t].n} pet!</b> ${esc(r.pet.name)} ${r.pet.icon}`,r.pet.t); }
+  G.checkAch(S).forEach(a=>toast(`<b>Achievement: ${esc(a.name)}</b><br>${rwText(a.rw)}`));
+  save(); renderTop(); if(view==="pets") renderPets();
+  return r.pet;
+}
+let petRun=0;
+async function startPetAuto(){
+  petAuto=true; const me=++petRun; renderPets();
+  while(petAuto && me===petRun){
+    if(view!=="pets") return stopPetAuto("");
+    if(S.money<G.PET_SPIN) return stopPetAuto("Pet Auto Spin stopped: you need "+fmt(G.PET_SPIN)+" for the next spin.");
+    while(petBusy) await new Promise(r=>setTimeout(r,100));
+    if(!petAuto || me!==petRun) return;
+    const pet=await petSpinOnce(true);
+    if(!pet) return stopPetAuto("");
+    const stop=S.settings.petStop??6;
+    if(pet.t>=stop && !S.settings.antiStop) return stopPetAuto(`<b>Pet Auto Spin stopped:</b> you got a ${TIERS[pet.t].n} pet! ${pet.icon}`);
+    await new Promise(r=>setTimeout(r,250));
+  }
+}
+function stopPetAuto(msg){ petAuto=false; if(msg) toast(msg); if(view==="pets") renderPets(); }
 function petCard(p,extra){ return `<div class="pet t${p.t}"><div class="pic">${p.icon}</div><div class="pn tname">${esc(p.name)}</div><div class="muted" style="font-size:13px">${TIERS[p.t].n}</div><div class="pb">🍀 x${p.luck} · 💰 x${p.money}</div>${extra||""}</div>`; }
 function renderPets(){
   const el=$("petsBody"); if(!el) return;
@@ -1500,7 +1861,9 @@ function renderPets(){
   const d=G.petDist(S,Date.now());
   el.innerHTML=`<div class="craftgrid">
     <div class="panel"><div class="petstage" id="petStage">${S.lastPet!=null&&G.PETS[S.lastPet]?petCard(G.PETS[S.lastPet]):'<div class="muted">Spin to get a pet!</div>'}</div>
-      <button class="btn acc" id="petSpin" style="width:100%;font-size:18px;margin-top:12px" ${S.money<G.PET_SPIN||petBusy?"disabled":""}>🐾 SPIN PET · ${fmt(G.PET_SPIN)}</button>
+      <div style="display:flex;gap:8px;margin-top:12px"><button class="btn acc" id="petSpin" style="flex:2;font-size:18px" ${S.money<G.PET_SPIN||petBusy||petAuto?"disabled":""}>🐾 SPIN PET · ${fmt(G.PET_SPIN)}</button>
+        <button class="btn ${petAuto?"red":"blue"}" id="petAutoBtn" style="flex:1">${petAuto?"⏹ Stop Auto":"🔄 Auto Spin"}</button></div>
+      <div class="set" style="border-bottom:0;padding-bottom:0"><label for="petStop">Auto Spin stops when I get</label><select id="petStop">${TIERS.map((_,t)=>t).slice(4).filter(t=>t<=G.maxRollTier()).map(t=>`<option value="${t}" ${(S.settings.petStop??6)===t?"selected":""}>${TIERS[t].n} or better</option>`).join("")}<option value="99" ${S.settings.petStop===99?"selected":""}>Never (only when out of money)</option></select></div>
       <h3 style="margin:16px 0 8px">Equipped (${eq.length}/${G.PET_SLOTS}) · total 🍀 x${+G.petLuck(S).toPrecision(4)} luck · 💰 x${+G.petMoney(S).toPrecision(4)} money</h3>
       <div class="petgrid">${eq.map(id=>petCard(G.PETS[id],`<button class="btn sm" data-unequip="${id}">Unequip</button>`)).join("")||'<p class="muted">No pets equipped.</p>'}</div>
       <details style="margin-top:12px"><summary class="muted">Pet odds (with your luck)</summary>${d.slice(0,G.maxRollTier()+1).map((p,t)=>`<div class="mrow t${t}"><span class="tname">${TIERS[t].n}</span><b>${oneIn(p)}</b></div>`).join("")}</details></div>
@@ -1509,19 +1872,13 @@ function renderPets(){
         return petCard(p,`<div class="muted" style="font-size:13px">x${q}${used?` (${used} equipped)`:""}</div><div class="pa"><button class="btn sm green" data-equip="${p.id}" ${free<=0||eq.length>=G.PET_SLOTS?"disabled":""}>Equip</button><button class="btn sm" data-psell="${p.id}" ${free<=0?"disabled":""}>Sell ${fmt(p.price)}</button></div>`); }).join(""):'<p class="muted">No pets yet.</p>'}</div>
       ${own.length?'<button class="btn sm red" id="petSellAll" style="margin-top:10px">Sell all unequipped pets</button>':""}</div></div>`;
 }
+$("petsBody").addEventListener("change",e=>{ if(e.target.id==="petStop"){ S.settings.petStop=+e.target.value; save(); } });
 $("petsBody").addEventListener("click",async e=>{
-  const b=e.target.closest("button"); if(!b||petBusy) return;
+  const b=e.target.closest("button"); if(!b) return;
+  if(b.id==="petAutoBtn"){ petAuto ? stopPetAuto("") : startPetAuto(); return; }   // works even mid-spin
+  if(petBusy) return;
   if(b.id==="petUnlock"){ if(G.unlockPets(S).ok){ sfx("win",7); confetti(200,["#2bd96b","#ffc53d","#fff"]); toast("<b>🐾 Spin Pets unlocked!</b>"); save(); cloudSave(true); renderTop(); renderPets(); } return; }
-  if(b.id==="petSpin"){
-    petBusy=true; b.disabled=true; const st=$("petStage"); const all=G.PETS;
-    const iv=setInterval(()=>{ st.innerHTML=petCard(all[Math.floor(Math.random()*Math.min(all.length,20))]); sfx("tick"); },80);
-    await new Promise(r=>setTimeout(r,S.settings.reduce?80:900)); clearInterval(iv);
-    const r=G.spinPet(S,Date.now()); petBusy=false;
-    if(!r.ok){ toast("You need "+fmt(G.PET_SPIN)+" to spin a pet."); renderPets(); return; }
-    S.lastPet=r.pet.id; sfx("win",r.pet.t); if(r.pet.t>=4){ confetti(140,[TIERS[r.pet.t].c,"#fff"]); toast(`<b>🐾 ${TIERS[r.pet.t].n} pet!</b> ${esc(r.pet.name)} ${r.pet.icon}`,r.pet.t); }
-    G.checkAch(S).forEach(a=>toast(`<b>Achievement: ${esc(a.name)}</b><br>${rwText(a.rw)}`));
-    save(); renderTop(); renderPets(); return;
-  }
+  if(b.id==="petSpin"){ await petSpinOnce(false); return; }
   if(b.dataset.equip){ G.equipPet(S,+b.dataset.equip); sfx("click"); save(); renderTop(); renderPets(); return; }
   if(b.dataset.unequip){ G.unequipPet(S,+b.dataset.unequip); sfx("click"); save(); renderTop(); renderPets(); return; }
   if(b.dataset.psell){ const g=G.sellPet(S,+b.dataset.psell,1); if(g){ sfx("sell"); toast("Sold for "+fmt(g)); } save(); renderTop(); renderPets(); return; }
@@ -1545,6 +1902,7 @@ const rulesHTML=()=>RULES.map(([t,d])=>`<li><div><b>${esc(t)}</b><span>${esc(d)}
 function renderRules(){ $("rulesList").innerHTML=rulesHTML(); }
 function checkRules(){
   if(!S || (S.rulesOk||0)>=RULES_VERSION) return;
+  if(CG){ S.rulesOk=RULES_VERSION; save(); return; }   // CrazyGames: straight into the game, rules are in the Rules tab
   $("rulesList2").innerHTML=rulesHTML(); $("agreeChk").checked=false; $("agreeBox").classList.remove("agreed"); $("rulesPlay").disabled=true;
   $("rulesOvl").hidden=false;
 }
@@ -1623,7 +1981,11 @@ const U11_AT=Date.UTC(2026,11,9,8,50,0);   // 09:50 Stockholm time on Dec 9
 const u11Live=()=>!!net && net.serverNowSync()>=U11_AT;
 function liveVersion(){ return u11Live()?11:newLive()?10:reportsLive()?9:8; }
 const UPDATES=[
-  {v:11,label:"Update 11.1",date:"Dec 10, 2026",items:[["B","Making a new account said \"Check your internet\" even when the internet was fine"],["B","The game got super laggy when many players were online"],["N","Saves, online players and global announcements now use the Realtime Database, so the server doesn't get full every day"],["N","Fewer big effects (confetti and shaking) from other players' announcements, so the game stays smooth"],["R","Turbo IV to Turbo X (too laggy). Turbo III is now the max. If you bought Turbo IV or higher, you got all that money back!"]]},
+  {v:11,label:"Update 12 · RNG Simulator 2.0",date:"Dec 13, 2026",items:[["N","CrazyGames: no nickname screen anymore. You get your CrazyGames username (or a Player name if you play as a guest)"],["N","Playing as a guest and then logging in on CrazyGames? Your Player name changes to your CrazyGames username"],["B","On tall or narrow screens the MIESKOOOOO!!!! title was cut off at the sides"],["N","School version: you keep all your old progress (no fresh start there), safe mode is on, and everyone gets the new tutorial once"],["N","Profile is never locked"],["B","Opening Profile before your first spin gave an error"],["N","Reset All Progress in Settings (Danger Zone), with a big warning and a 3 second wait"],["N","Locked tabs now show with a 🔒. Click one to see which level unlocks it. Leaderboards are never locked"],["R","FRESH START: everyone's progress was reset one time for 2.0 (your nickname is still yours). The leaderboards start over too"],["N","Anti-Level-Stop in Settings: no big LEVEL UP screen, just a small message"],["N","LEVELS! Get XP by spinning, selling, daily rewards, playing, finding new items and achievements"],["N","New players start simple: tabs unlock one by one as you level up, with a short explanation for each one"],["N","A goal bar that always shows what to do next"],["N","Spins feel better: they build up, and good items get a big rarity label"],["N","Machine lights, flying coins when you sell, and a new easier tutorial"],["N","Less text everywhere. Auto Spin settings and Odds are now folded up"],["N","Players from before levels start at Level 15, so they keep all their tabs"]]},
+  {v:11,label:"Update 11.4",date:"Dec 11, 2026",items:[["N","When the server is full, a \"Server sleeping\" message shows, and Trade, Friends and Leaderboards get a lock until it wakes up. Everything else keeps working"],["N","The CrazyGames mute button now mutes all game sound"]]},
+  {v:11,label:"Update 11.3",date:"Dec 11, 2026",items:[["N","Impossible and better always get the big black reveal screen again (turn on Anti-Stop if you don't want big screens)"],["B","The big reveal screen was crooked in fullscreen when the screen shook"],["N","Soda Shop! Buy sodas for extra luck (up to 25x). The shop restocks every 5 minutes and everyone gets the same stock. Can you catch the MIESKOOOOO!!!! Soda?"],["N","17 new avatars (some unlock when you find a rarity, like Ibski ⛷️ and MIESKOOOOO!!!!)"],["N","14 banners for your profile (Gold, Holy, ABTINIUM, Ibski Mountain and MIESKOOOOO!!!! need a rarity to unlock)"],["B","Very rich players stopped showing up on the leaderboards"]]},
+  {v:11,label:"Update 11.2",date:"Dec 10, 2026",items:[["N","Privacy Policy and Terms & Conditions in the Rules & Privacy tab"],["B","Normal nicknames like LuckyStar were blocked by the bad-word filter"],["B","The MIESKOOOOO!!!! reveal spun the whole screen around. It now has its own (much cooler) reveal"],["B","On high machines, the big reveal screen showed up on almost every spin. Now it only shows for things that are really rare on that machine"],["N","A NON-GAMBLING note under the SPIN button: no real money, just for fun!"],["N","11 new rarities rarer than ABTINIUM: Nebulon, Quantum, Eternal, Paradox, Supreme, Ibski ⛷️, Titan, Galaxion, Hyper, ULTIMATE and MIESKOOOOO!!!!"],["N","120 new machines (#601 to #720), with THE IBSKI (#666) and THE MIESKOOOOO (#720)"],["B","Better machines only gave Secret. Now every rarity from Impossible up has a home machine where it's possible to get (pity gets it after 150 spins)"],["N","3 new achievements: Ski Season ⛷️, MIESKOOOOO!!!! and The Final Machine"]]},
+  {v:11,label:"Update 11.1",date:"Dec 10, 2026",items:[["B","Making a new account said \"Check your internet\" even when the internet was fine"],["B","The game got super laggy when many players were online"],["N","Saves, online players and global announcements now use the Realtime Database, so the server doesn't get full every day"],["N","Fewer big effects (confetti and shaking) from other players' announcements, so the game stays smooth"],["N","Nicknames with bad words are no longer allowed"],["N","Safe Mode for the CrazyGames version: no chat, no custom pictures and no list of strangers online"],["B","Settings showed \"Turbo X (max)\" even if you had no Turbo"],["N","Auto Spin for Spin Pets! Pick which rarity makes it stop"],["B","The screen flickered during fast Auto Spin"],["R","Turbo IV to Turbo X (too laggy). Turbo III is now the max. If you bought Turbo IV or higher, you got all that money back!"]]},
   {v:11,date:"Dec 9, 2026",items:[["N","5 new rarities better than Holy: Cosmic, Infinity, Omega, GODLY and ABTINIUM"],["N","500 new machines (#101 to #600), from THE IMPOSSIBLE 2 up to THE ABTINIUM"],["N","Spin Pets tab: unlock for $1B, spin pets, equip 3 for extra luck and money"],["N","Global Chat tab"],["N","Custom profile picture and banner"],["N","Rebirths are better: x2 luck per rebirth, +25% sell money per rebirth, and you keep some machines"],["N","Turbo I to Turbo X (Settings → Auto Spin): Turbo I = 200% speed, Turbo II = 300%, Turbo III to X = several spins at once (up to 10)"],["N","Global announcements are only sent for items that are rare on your machine (max 1 every 20 seconds), so the server doesn't get full"],["N","Anti-Stop now works in the Crafter too"],["N","Pity is back! After 150 spins on a machine without its pity rarity, your next spin is guaranteed (for example EDE!!!! on THE BEYOND)"],["N","Trade cooldown: 1 minute between trades"],["R","Co-Owner Panel (edith is no longer co-owner)"]]},
   {v:10,label:"Update 10.2",date:"Dec 8, 2026",items:[["N","New song in Settings: 5. Food ASMR (GONE WRONG) 🍔"]]},
   {v:10,label:"Update 10.1",date:"Dec 8, 2026",items:[["N","Owners are no longer shown on the leaderboards, so it's fair for everyone"]]},
@@ -1654,7 +2016,7 @@ const UPCOMINGS=[
   {v:12,name:"RNG SIMULATOR ON CRAZYGAMES",desc:"The game is being sent to CrazyGames! CrazyGames checks every game first, so it can take a few days before it shows up there.",from:Date.UTC(2026,11,11,23,0,0),at:Date.UTC(2026,11,13,23,0,0),comp:1000,weekend:true},
 ];
 let UPCOMING=null;
-function pickUpcoming(){ GAME_VERSION=liveVersion(); UPCOMING=UPCOMINGS.find(u=>u.v>GAME_VERSION)||null; }
+function pickUpcoming(){ GAME_VERSION=liveVersion(); UPCOMING=CG?null:(UPCOMINGS.find(u=>u.v>GAME_VERSION)||null); }   // CrazyGames version: no countdown
 function upcomingState(){
   pickUpcoming();
   if(!UPCOMING||GAME_VERSION>=UPCOMING.v) return null;
@@ -1696,6 +2058,70 @@ setInterval(()=>{ if(!net||!S) return; checkDelay();
   lastLive=lv;
   if(view==="updates") renderUpNext(); },1000);
 
+/* ---------- Tutorial for new players (CrazyGames version) ---------- */
+const TUT=[
+  {t:"Click <b>SPIN</b> to get a random item! 🎰", at:"#spinBtn", view:"spin", done:st=>S.stats.spins>st.spins && !revealOpen},
+  {t:"⭐ Nice! Every spin gives you <b>XP</b>. When you <b>level up</b>, you unlock new tabs and features!", at:"#tbLvl", view:"spin", next:true},
+  {t:"Ways to get XP:<br>🎰 Spin &nbsp;💰 Sell items &nbsp;🎁 Daily rewards<br>⏱️ Play &nbsp;✨ Find new items &nbsp;🏆 Achievements", at:"#tbLvl", view:"spin", next:true},
+  {t:"Your items go to your <b>Inventory</b>. Click <b>Inventory</b> 🎒", at:'#nav [data-v="inventory"]', done:()=>view==="inventory"},
+  {t:"Sell items for <b>money 💰</b> and <b>XP ⭐</b>! Press <b>Sell All</b> two times (the second click is to make sure).", at:"#sellAll", view:"inventory", next:true},
+  {t:"🎯 This is your <b>goal</b>. It always shows what to do next. Good luck! 🍀", at:"#goalBar", view:"spin", next:true, last:true},
+];
+let tutI=-1, tutStart=null, tutTimer=null;
+function tutHi(){ document.querySelectorAll(".tutHi").forEach(e=>e.classList.remove("tutHi")); if(tutI<0) return; const a=TUT[tutI].at, el=typeof a==="function"?a():document.querySelector(a); if(el) el.classList.add("tutHi"); }
+function tutShow(){
+  const st=TUT[tutI]; if(st.view && view!==st.view) go(st.view);
+  tutStart={spins:S.stats.spins};
+  $("tutStepN").textContent="TUTORIAL · STEP "+(tutI+1)+" OF "+TUT.length;
+  $("tutText").innerHTML=st.t; $("tutNext").hidden=!st.next; $("tutNext").textContent=st.last?"Finish ✓":"Next";
+  $("tutBox").hidden=false; tutHi();
+  setTimeout(()=>{ const x=document.querySelector(".tutHi"); if(x && x.getBoundingClientRect().bottom>innerHeight-20) x.scrollIntoView({block:"center",behavior:"smooth"}); },150);
+}
+function tutGo(i){ tutI=i; if(tutI>=TUT.length) return tutEnd(true); sfx("win",2); tutShow(); }
+function tutEnd(finished){
+  tutI=-1; clearInterval(tutTimer); $("tutBox").hidden=true; tutHi(); S.tutDone=true; save();
+  if(finished){ sfx("win",5); toast("<b>Tutorial done! 🎉</b> Have fun!"); }
+}
+function startTutorial(){ tutTimer=setInterval(()=>{ if(tutI<0) return; const st=TUT[tutI];
+  $("tutBox").style.visibility=revealOpen?"hidden":"visible"; tutHi();
+  if(st.done && st.done(tutStart)) tutGo(tutI+1); },300);
+  tutGo(0); }
+$("tutStart").addEventListener("click",()=>{ $("tutAsk").hidden=true; startTutorial(); });
+$("tutSkip").addEventListener("click",()=>{ $("tutAsk").hidden=true; S.tutDone=true; save(); toast("<b>Click SPIN to start! 🎰</b>"); });
+$("tutNext").addEventListener("click",()=>tutGo(tutI+1));
+document.addEventListener("click",e=>{ if(e.target.id!=="tutRec") return;
+  S.settings.antiStop=true; S.settings.rarityPop=true; S.settings.autoSpeed=Math.max(S.settings.autoSpeed??50, Math.min(100,G.maxSpeed(S))); save(); renderSpeed();
+  e.target.textContent="✓ Done!"; e.target.disabled=true; sfx("win",3); });
+$("tutQuit").addEventListener("click",()=>tutEnd(false));
+
+/* ---------- CrazyGames SDK (only in the CrazyGames version) ----------
+   Saves go to CrazyGames' own storage ("Progress Save" must be ON when submitting the game).
+   Logged-in CrazyGames players get their save on every device. If anything fails, the normal saving is used. */
+let CGSDK=null;
+function loadScript(src){ return new Promise((ok,bad)=>{ const t=document.createElement("script"); t.src=src; t.onload=ok; t.onerror=bad; document.head.appendChild(t); }); }
+async function cgInit(){
+  try{
+    await within(loadScript("https://sdk.crazygames.com/crazygames-sdk-v3.js"),6000,null);
+    const sdk=window.CrazyGames&&window.CrazyGames.SDK; if(!sdk) return;
+    await within(sdk.init(),6000,null);
+    CGSDK=sdk;
+    // CrazyGames' mute button: always wins over the game's own sound settings (the player's settings stay saved)
+    try{ const setMute=st=>{ sdkMuted=!!(st&&st.muteAudio);
+        if(AC){ if(sdkMuted) AC.suspend().catch(()=>{}); else AC.resume().catch(()=>{}); }
+        if(sdkMuted) stopMp3s(); else if(S) syncRap(); if(S) musicTick(); if(view==="settings") renderSettings(); };
+      setMute(sdk.game.settings); sdk.game.addSettingsChangeListener(setMute); }catch(e){ console.warn("CrazyGames mute not available",e); }
+    const D=sdk.data; D.getItem("rngsave");   // throws if "Progress Save" is off
+    const base=net;
+    net={...base,
+      loadSave:async()=>{ const v=D.getItem("rngsave"); if(v){ try{ return JSON.parse(v); }catch(e){} } return base.loadSave(); },
+      writeSave:async st=>{ try{ D.setItem("rngsave",JSON.stringify(st)); }catch(e){ console.warn("CrazyGames save failed",e); return base.writeSave(st); } },
+      saveIsCheap:()=>true};
+    console.log("CrazyGames saving is on");
+    try{ sdk.user.addAuthListener(u=>{ if(u) syncCgNick(u); }); }catch(e){}
+  }catch(e){ console.warn("CrazyGames SDK not used:",e); }
+}
+function cgGameplayStart(){ try{ if(CGSDK) CGSDK.game.gameplayStart(); }catch(e){} }
+
 /* ---------- startup ---------- */
 (async()=>{
   const cfg=window.FIREBASE_CONFIG;
@@ -1704,7 +2130,8 @@ setInterval(()=>{ if(!net||!S) return; checkDelay();
     document.querySelector("#loading .ring").hidden=true; return;
   }
   try{
-    net=await import(MOCK?"./net-mock.js?v=31":"./net-firebase.js?v=31");
+    net=await import(MOCK?"./net-mock.js?v=51":"./net-firebase.js?v=51");
+    if(CG && (!MOCK || new URLSearchParams(location.search).has("cgtest"))){ $("loadMsg").textContent="Connecting to CrazyGames…"; await cgInit(); }
     $("loadMsg").textContent="Signing in…";
     ME=await within(net.init(),15000,null);
     if(!ME) throw new Error("Firebase didn't answer. Check your internet and try again");

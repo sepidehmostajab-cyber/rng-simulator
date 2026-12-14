@@ -11,7 +11,7 @@ service cloud.firestore {
       let p = /databases/$(database)/documents/friendships/$(pairId(me(), other));
       return exists(p) && get(p).data.status == 'accepted';
     }
-    function okMoney(o) { return o.money is int && o.money >= 0 && o.items is map; }
+    function okMoney(o) { return o.money is number && o.money >= 0 && o.items is map; }
     // Owners: whoever owns the nickname AbtinOwner, AbtinOwner_2 or AbtinOwner_3.
     function ownsNick(n) {
       let p = /databases/$(database)/documents/nicknames/$(n);
@@ -75,7 +75,7 @@ service cloud.firestore {
         && request.resource.data.nickLower is string
         && exists(/databases/$(database)/documents/nicknames/$(request.resource.data.nickLower))
         && get(/databases/$(database)/documents/nicknames/$(request.resource.data.nickLower)).data.uid == me()
-        && request.resource.data.money is int && request.resource.data.money >= 0
+        && request.resource.data.money is number && request.resource.data.money >= 0
         && request.resource.data.tradeFrom in ['all', 'friends', 'none'];
     }
 
@@ -91,7 +91,7 @@ service cloud.firestore {
       allow create: if signedIn() && notBanned() && request.resource.data.uid == me()
         && request.resource.data.at == request.time
         && (request.resource.data.get('owner', false) == false || isAdmin())
-        && request.resource.data.tier is int && request.resource.data.tier >= 4 && request.resource.data.tier <= 16
+        && request.resource.data.tier is int && request.resource.data.tier >= 4 && request.resource.data.tier <= 40
         && request.resource.data.nick is string && request.resource.data.nick.size() <= 16
         && request.resource.data.keys().hasOnly(['uid', 'nick', 'itemId', 'tier', 'odds', 'machine', 'value', 'at', 'owner']);
       // Owner global messages

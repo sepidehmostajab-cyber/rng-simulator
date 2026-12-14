@@ -18,7 +18,19 @@ const TIERS = [
   {k:"infinity",   n:"Infinity",     p:1e-21, a:1.2, v:1e20,  c:"#c86bff"},
   {k:"omega",      n:"Omega",        p:1e-23, a:1.2, v:1e22,  c:"#d9e2ec"},
   {k:"godly",      n:"GODLY",        p:1e-25, a:1.2, v:1e24,  c:"#ff9f1c"},
-  {k:"abtinium",   n:"ABTINIUM",     p:1e-27, a:1.2, v:1e26,  c:"#00ffa3"}
+  {k:"abtinium",   n:"ABTINIUM",     p:1e-27, a:1.2, v:1e26,  c:"#00ffa3"},
+  // Update 11.2: 11 rarities rarer than ABTINIUM (Ibski is the middle one, MIESKOOOOO!!!! is the last)
+  {k:"nebulon",    n:"Nebulon",      p:1e-29, a:1.2, v:1e28,  c:"#ff6ec7"},
+  {k:"quantum",    n:"Quantum",      p:1e-31, a:1.2, v:1e30,  c:"#00e5ff"},
+  {k:"eternal",    n:"Eternal",      p:1e-33, a:1.2, v:1e32,  c:"#ffd700"},
+  {k:"paradox",    n:"Paradox",      p:1e-35, a:1.2, v:1e34,  c:"#9d4dff"},
+  {k:"supreme",    n:"Supreme",      p:1e-37, a:1.2, v:1e36,  c:"#ff3d00"},
+  {k:"ibski",      n:"Ibski",        p:1e-39, a:1.2, v:1e38,  c:"#bfe9ff"},
+  {k:"titan",      n:"Titan",        p:1e-41, a:1.2, v:1e40,  c:"#b0ff3b"},
+  {k:"galaxion",   n:"Galaxion",     p:1e-43, a:1.2, v:1e42,  c:"#7a5cff"},
+  {k:"hyper",      n:"Hyper",        p:1e-45, a:1.2, v:1e44,  c:"#ff2fa0"},
+  {k:"ultimate",   n:"ULTIMATE",     p:1e-47, a:1.2, v:1e46,  c:"#f5f5f5"},
+  {k:"mieskooooo", n:"MIESKOOOOO!!!!",p:1e-49,a:1.2, v:1e48,  c:"#ff00ff"}
 ];
 const PRICE_EDGE = 1.2;          // on average a spin pays back 1.2x its price (jackpot tiers not counted)
 const PITY_SPINS = 150;   // Update 11: pity is back
@@ -97,20 +109,56 @@ const OLD_TIER_COUNT = 10;   // tiers 0-9 keep their items and ids forever
     const fs=[0.8,1.2,1.0,0.9].slice(0,list.length), Z=fs.reduce((a,f)=>a+1/f,0), c=Z/fs.length;
     list.forEach(([nm,shape,hue,desc],i)=>ITEMS.push({id:ITEMS.length,t,name:nm,shape,hue,desc,w:(1/fs[i])/Z,price:Math.round(TIERS[t].v*fs[i]*c),ex:false,v2:true}));
   }
+  // Update 11.2: Nebulon to MIESKOOOOO!!!!
+  const NEW3=[
+    [17,[["Nebulon Bloom","star",320,"A flower made of pink space dust."],["Nebulon Orb","orb",330,"Swirls like a tiny galaxy."],["Pink Nova","gem",315,"It exploded and came back."]]],
+    [18,[["Quantum Cube","cube",185,"It's here and not here."],["Qubit Key","key",180,"Opens every door at once."],["Quantum Eye","eye",190,"It sees all outcomes."]]],
+    [19,[["Eternal Flame","flame",50,"It has never gone out."],["Eternal Crown","crown",48,"Worn by time itself."],["Endless Coin","coin",52,"Always lands on heads."]]],
+    [20,[["Paradox Clock","ring",270,"It ticks backwards."],["Paradox Potion","potion",265,"Drink it yesterday."],["Paradox Mask","skull",275,"It wears you."]]],
+    [21,[["Supreme Sword","sword",15,"Only the supreme can lift it."],["Supreme Shield","shield",12,"Unbreakable. Literally."],["Supreme Trophy","trophy",18,"First place in everything."]]],
+    [22,[["Ibski Skis","ski",200,"The fastest skis in the universe. ⛷️"],["Golden Ibski Goggles","ski",48,"See the whole mountain."],["Ibski Snowflake","snowflake",200,"From the top of Mount Ibski."]]],
+    [23,[["Titan Hammer","bolt",85,"It shakes the ground."],["Titan Heart","heart",90,"Beats once a year."],["Titan Shard","shard",80,"Harder than diamond."]]],
+    [24,[["Galaxion Planet","planet",255,"Has its own moons."],["Galaxion Ring","ring",250,"Made from a galaxy's edge."],["Star Map","feather",260,"Shows the way home."]]],
+    [25,[["Hyper Bolt","bolt",325,"Faster than light."],["Hyper Mushroom","mushroom",320,"Do NOT eat it."],["Hyper Gem","gem",330,"Vibrates with power."]]],
+    [26,[["ULTIMATE Crown","crown",0,"The crown of crowns."],["ULTIMATE Trophy","trophy",0,"You won the game. Almost."],["ULTIMATE Star","star",0,"Shines white-hot."]]],
+    [27,[["MIESKOOOOO!!!! Core","cube",300,"MIESKOOOOO!!!! The last rarity."],["MIESKOOOOO's Crown","crown",300,"Only one person can wear it."],["The Final Spin","star",300,"There is nothing after this."]]]
+  ];
+  for(const [t,list] of NEW3){
+    const fs=[0.8,1.2,1.0].slice(0,list.length), Z=fs.reduce((a,f)=>a+1/f,0), c=Z/fs.length;
+    list.forEach(([nm,shape,hue,desc],i)=>ITEMS.push({id:ITEMS.length,t,name:nm,shape,hue,desc,w:(1/fs[i])/Z,price:Math.round(TIERS[t].v*fs[i]*c),ex:false,v2:true}));
+  }
 })();
 const BY_TIER = TIERS.map((_,t)=>ITEMS.filter(i=>i.t===t && !i.ex));
 const DAILY_EX = ["Weekly Star","Calendar Crown","Sunday Sun","Loyal Heart"].map(n=>ITEMS.find(i=>i.name===n).id);
 const CREST = [1,2,3,4,5].map(k=>ITEMS.find(i=>i.name==="Rebirth Crest "+["I","II","III","IV","V"][k-1]).id);
 
-/* ---------- odds ---------- */
-// Above 10,000x luck (machines #51-#100), the top rarities get an extra boost so EDE!!!! and Holy become reachable.
-const HIGH_BOOST = [4.2,4.9,4.9,4.9,4.9,4.9,4.9,4.9,4.9];   // Impossible and up, above 10,000x luck
-// Above 10,000,000x luck (machines #101-#600) a second boost makes the newest rarities reachable.
-const HIGH_BOOST2 = [2.3,2.35,2.45,2.7,2.9,3.1,3.3,3.5,3.7];
+/* ---------- odds ----------
+   Common to Secret use the classic formula.
+   Update 11.2: every rarity from Impossible up has a HOME machine where it is about 1 in 11,000
+   (so it's the pity rarity there: 150 spins without it = guaranteed). Before its home machine it gets
+   100x rarer for each rarity-step back, after it, it gets more common. So every rarity is POSSIBLE. */
+const JACKPOT_FROM = 8;
+const HOME = [40,60,80,100,170,250,340,450,600, 611,622,633,644,655,666,677,688,699,710,720];   // home machine (1-based) for Impossible ... MIESKOOOOO!!!!
+const HOME_P = 9e-5;
+let HOME_X = null;
+function homeX(){ if(!HOME_X){ HOME_X=[Math.log10(12)].concat(HOME.map(m=>Math.log10(MLUCK[m-1]))); } return HOME_X; }
 function tierDist(luck){
-  const k = Math.min(1000, Math.max(1, luck/1e4)), k2 = Math.min(1e5, Math.max(1, luck/1e7));
-  const w = TIERS.map((t,i)=>t.p*Math.pow(luck,t.a)*(i>=8 && k>1 ? Math.pow(k,HIGH_BOOST[i-8]) : 1)*(i>=8 && k2>1 ? Math.pow(k2,HIGH_BOOST2[i-8]) : 1)), s = w.reduce((a,b)=>a+b,0);
-  return w.map(x=>x/s);
+  const x = Math.log10(Math.max(1,luck)), hx = homeX(), n = hx.length-1;
+  // u = how far along the home machines you are (u = k exactly on the home machine of jackpot rarity k)
+  let u;
+  if(x<=hx[1]) u = 1+(x-hx[1])/(hx[1]-hx[0]);
+  else if(x>=hx[n]) u = n+(x-hx[n])/(hx[n]-hx[n-1]);
+  else { let k=1; while(x>hx[k+1]) k++; u = k+(x-hx[k])/(hx[k+1]-hx[k]); }
+  // jackpot rarities: exact chances, top rarity first (each is 100x rarer than the one below it); each takes at most 35% of what is left
+  const P = new Array(TIERS.length).fill(0); let left = 1;
+  for(let t=TIERS.length-1; t>=JACKPOT_FROM; t--){
+    const k = t-JACKPOT_FROM+1, raw = HOME_P*Math.pow(100, u-k);
+    P[t] = Math.min(raw, 0.35*left); left -= P[t];
+  }
+  // Common to Secret share the rest, like before
+  const w = TIERS.slice(0,JACKPOT_FROM).map(t=>t.p*Math.pow(luck,t.a)), s = w.reduce((a,b)=>a+b,0);
+  for(let t=0;t<JACKPOT_FROM;t++) P[t] = left*w[t]/s;
+  return P;
 }
 /* Update 10 release switch (set by the online layer: on at release time, and always for owners) */
 const FEATURES = {newTiers:true, u11:true};
@@ -142,6 +190,11 @@ const NAMES2 = ["THE IMPOSSIBLE"].concat(MNAMES.slice(50,99));
 for(let k=0;k<500;k++){
   MNAMES.push(k===499 ? "THE ABTINIUM" : NAMES2[k%50]+" "+(2+Math.floor(k/50)));
   const x=1.2e7*Math.pow(1e12/1.2e7,k/499), e=Math.pow(10,Math.floor(Math.log10(x))-1); MLUCK.push(Math.round(x/e)*e);
+}
+// Update 11.2: machines #601-#720 (luck up to 1,000,000,000,000,000,000x)
+for(let k=500;k<620;k++){
+  MNAMES.push(k===565 ? "THE IBSKI" : k===619 ? "THE MIESKOOOOO" : NAMES2[k%50]+" "+(2+Math.floor(k/50)));
+  const x=1e12*Math.pow(10,6*(k-499)/120), e=Math.pow(10,Math.floor(Math.log10(x))-1); MLUCK.push(Math.round(x/e)*e);
 }
 const ANIMS = ["reel","wheel","flip","pulse","glitch","orbit","drop","bounce"];
 const MACHINES = MNAMES.map((name,i)=>{
@@ -177,7 +230,7 @@ function pickItem(t){
 /* ---------- state ---------- */
 function newState(nick){
   return {v:1, id:(typeof crypto!=="undefined"&&crypto.randomUUID)?crypto.randomUUID():String(Date.now())+Math.random().toString(16).slice(2),
-    nick, created:Date.now(), money:0, free:10, inv:{}, found:{}, machine:0, unlocked:[0],
+    nick, created:Date.now(), money:0, free:10, inv:{}, found:{}, machine:0, unlocked:[0], xp:0, wipe:WIPE,
     pity:{}, rebirths:0, ach:{}, titles:["Newbie"], title:"Newbie", avatar:0,
     stats:{spins:0, earned:0, sold:0, best:-1, bestId:-1, emergency:0, trades:0},
     daily:{last:null, day:0, streak:0}, boost:{mult:1, until:0}, lastEmergency:0, collRewards:[],
@@ -198,7 +251,87 @@ function setWorld(w){ WORLD.luck=w.luck||1; WORLD.free=!!w.free; WORLD.money=w.m
 function fx(s){ return s.adminFx||{}; }
 const rbLuck = ()=> FEATURES.u11 ? 1.0 : REBIRTH_LUCK;          // Update 11: +100% luck per rebirth (was +50%)
 const rbMoney = s=> FEATURES.u11 ? 1+0.25*s.rebirths : 1;         // Update 11: +25% sell money per rebirth
-function luckBonus(s,now){ return (1+rbLuck()*s.rebirths)*(1+collBonus(s))*boostMult(s,now)*WORLD.luck*(fx(s).luck||1)*petLuck(s); }
+function luckBonus(s,now){ return (1+rbLuck()*s.rebirths)*(1+collBonus(s))*boostMult(s,now)*WORLD.luck*(fx(s).luck||1)*petLuck(s)*sodaMult(s,now); }
+
+/* ---------- 2.0 fresh start ----------
+   Update 12 (RNG Simulator 2.0) resets everyone's progress ONE time. Saves from before have no "wipe" value (or an older one).
+   Change WIPE only if you ever want another full reset. */
+const WIPE="2.0";
+function wipeIfOld(s){
+  if(s.wipe===WIPE) return false;
+  const keep={id:s.id, nick:s.nick, created:s.created, settings:s.settings};
+  const fresh=newState(s.nick);
+  for(const k of Object.keys(s)) delete s[k];
+  Object.assign(s,fresh,{id:keep.id||fresh.id, created:keep.created||fresh.created, wipe:WIPE, justWiped:true});
+  if(keep.settings) s.settings={...fresh.settings,...keep.settings};
+  return true;
+}
+
+/* ---------- Levels & XP (Update 12) ----------
+   You get XP for spinning, selling, daily rewards, playing, finding new items and more.
+   Levels unlock the tabs one by one, so new players aren't flooded with 17 tabs at once. */
+const xpNeed = L => Math.round(15*Math.pow(L,1.6));          // XP to go from level L to L+1
+function xpLevel(xp){ let L=1, left=xp||0; while(left>=xpNeed(L) && L<999){ left-=xpNeed(L); L++; } return {level:L, into:left, need:xpNeed(L)}; }
+function xpTotalFor(L){ let t=0; for(let i=1;i<L;i++) t+=xpNeed(i); return t; }
+// which level unlocks which tab (and Auto Spin, which is a button on the Spin page)
+const LEVEL_UNLOCKS = [
+  {lv:2,  k:"machines",     n:"Machines"},
+  {lv:3,  k:"auto",         n:"Auto Spin"},
+  {lv:3,  k:"daily",        n:"Daily Rewards"},
+  {lv:4,  k:"collection",   n:"Collection"},
+  {lv:5,  k:"achievements", n:"Achievements"},
+  {lv:6,  k:"shop",         n:"Shop"},
+  {lv:8,  k:"rebirth",      n:"Rebirth"},
+  {lv:9,  k:"friends",      n:"Friends"},
+  {lv:10, k:"trade",        n:"Trade"},
+  {lv:10, k:"chat",         n:"Chat"},
+  {lv:12, k:"crafter",      n:"Crafter"},
+  {lv:14, k:"pets",         n:"Spin Pets"},
+];
+const unlockLevel = k => { const u=LEVEL_UNLOCKS.find(x=>x.k===k); return u?u.lv:1; };
+const isUnlocked = (s,k) => xpLevel(s.xp).level >= unlockLevel(k);
+// Old saves from before levels: give them Level 15 so they keep every tab they already had
+function fixLevels(s){ if(s.xp==null){ s.xp = (s.stats&&s.stats.spins>0) ? xpTotalFor(15) : 0; return true; } return false; }
+function addXp(s,n){ const before=xpLevel(s.xp).level; s.xp=(s.xp||0)+Math.max(0,Math.round(n)); const after=xpLevel(s.xp).level;
+  const unlocked=LEVEL_UNLOCKS.filter(u=>u.lv>before && u.lv<=after); return {up:after>before, from:before, to:after, unlocked}; }
+
+/* ---------- Soda Shop (Update 11.3) ----------
+   The shop restocks every 5 minutes. EVERYONE sees the same stock, because every game works it out from the clock
+   with the same "seed" (no server needed, so it uses no Firebase at all). Each player can buy up to the stock amount.
+   Prices are counted in spins of your best unlocked machine, so they're fair at every level.
+   Only the strongest active soda counts (they don't stack), but drinking the same soda again adds more time. */
+const SODAS=[
+  {id:"lucky",   n:"Lucky Soda",          mult:1.25, sec:300, spins:150,   chance:1,    q:[3,6], c:"#5bff9c", d:"+25% luck for 5 minutes"},
+  {id:"fizzy",   n:"Fizzy Fortune",       mult:1.5,  sec:300, spins:300,   chance:0.8,  q:[2,5], c:"#4fc3ff", d:"+50% luck for 5 minutes"},
+  {id:"super",   n:"Super Soda",          mult:2,    sec:180, spins:600,   chance:0.5,  q:[1,4], c:"#c86bff", d:"2x luck for 3 minutes"},
+  {id:"mega",    n:"Mega Soda",           mult:3,    sec:180, spins:1200,  chance:0.25, q:[1,3], c:"#ff9f1c", d:"3x luck for 3 minutes"},
+  {id:"golden",  n:"Golden Soda",         mult:5,    sec:120, spins:2500,  chance:0.1,  q:[1,2], c:"#ffd54a", d:"5x luck for 2 minutes"},
+  {id:"rainbow", n:"Rainbow Soda",        mult:10,   sec:60,  spins:5000,  chance:0.04, q:[1,1], c:"#ff4fd8", d:"10x luck for 1 minute"},
+  {id:"mies",    n:"MIESKOOOOO!!!! Soda", mult:25,   sec:60,  spins:12000, chance:0.015, q:[1,1], c:"#ff00ff", d:"25x luck for 1 minute"},
+];
+const SHOP_EVERY=300000;
+function seeded(a){ return ()=>{ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+function shopWindow(now){ return Math.floor(now/SHOP_EVERY); }
+function shopStock(win){
+  const r=seeded(Math.imul(win,2654435761)^0x5EED); const out=[];
+  for(const d of SODAS){ const roll=r(), qr=r(); if(roll<d.chance) out.push({id:d.id,q:d.q[0]+Math.floor(qr*(d.q[1]-d.q[0]+1))}); }
+  return out;
+}
+const sodaById=id=>SODAS.find(d=>d.id===id);
+function sodaPrice(s,id){ const best=Math.max(25,...s.unlocked.map(i=>MACHINES[i].price)); return Math.round(best*sodaById(id).spins); }
+function shopBought(s,win,id){ return s.shop&&s.shop.win===win ? (s.shop.b[id]||0) : 0; }
+function buySoda(s,id,win){
+  const st=shopStock(win).find(x=>x.id===id); if(!st) return {ok:false,reason:"not in stock"};
+  if(shopBought(s,win,id)>=st.q) return {ok:false,reason:"sold out"};
+  const price=sodaPrice(s,id); if(s.money<price) return {ok:false,reason:"money"};
+  s.money-=price; if(!s.shop||s.shop.win!==win) s.shop={win,b:{}}; s.shop.b[id]=(s.shop.b[id]||0)+1;
+  s.sodaInv=s.sodaInv||{}; s.sodaInv[id]=(s.sodaInv[id]||0)+1; return {ok:true,price};
+}
+function drinkSoda(s,id,now){
+  if(!s.sodaInv||!(s.sodaInv[id]>0)) return {ok:false};
+  s.sodaInv[id]--; s.sodas=s.sodas||{}; s.sodas[id]=Math.max(now,s.sodas[id]||0)+sodaById(id).sec*1000; return {ok:true};
+}
+function sodaMult(s,now){ let m=1; if(s.sodas) for(const id in s.sodas){ if(s.sodas[id]>now){ const d=sodaById(id); if(d&&d.mult>m) m=d.mult; } } return m; }
 function effLuck(s,m,now){ return MACHINES[m].luck*luckBonus(s,now); }
 function capacity(s){ return BASE_CAPACITY + CAP_PER_REBIRTH*s.rebirths; }
 function invCount(s){ let n=0; for(const k in s.inv) n+=s.inv[k].q; return n; }
@@ -349,6 +482,9 @@ const ACH = [
   ["pet1","Pet Owner","Spin your first pet.",s=>(s.stats.petSpins||0)>=1,{free:25}],
   ["abt","ABTINIUM!!!","Get an ABTINIUM item.",s=>s.stats.best>=16,{free:10000,title:"ABTINIUM"}],
   ["m600","Machine God","Unlock all 600 machines.",s=>s.unlocked.length>=600,{free:5000,title:"Machine God"}],
+  ["ibski","Ski Season ⛷️","Get an Ibski item.",s=>s.stats.best>=22,{free:20000,title:"Ibski"}],
+  ["mies","MIESKOOOOO!!!!","Get a MIESKOOOOO!!!! item.",s=>s.stats.best>=27,{free:50000,title:"MIESKOOOOO"}],
+  ["m720","The Final Machine","Unlock all 720 machines.",s=>s.unlocked.length>=720,{free:20000,title:"Final Boss"}],
   ["craft1","First Craft","Combine two items in the Crafter.",s=>(s.stats.crafts||0)>=1,{free:50}],
   ["craft50","Master Crafter","Craft 50 times.",s=>(s.stats.crafts||0)>=50,{free:250,title:"Master Crafter"}],
   ["mil","Millionaire","Have $1,000,000 at once.",s=>s.money>=1e6,{free:20,title:"Millionaire"}],
@@ -372,7 +508,7 @@ function checkAch(s){
   const got=[];
   for(const [id,name,,test,rw] of ACH){
     if(s.ach[id]) continue;
-    if(test(s)){ s.ach[id]=Date.now(); got.push({id,name,rw});
+    if(test(s)){ s.ach[id]=Date.now(); got.push({id,name,rw}); if(s.xp!=null) s.xp+=10;   // +10 XP per achievement
       if(rw.money){s.money+=rw.money; s.stats.earned+=rw.money}
       if(rw.free) s.free+=rw.free;
       if(rw.title && !s.titles.includes(rw.title)) s.titles.push(rw.title);
@@ -504,7 +640,8 @@ function unlockAll(s){ for(let i=0;i<MACHINES.length;i++) if(!s.unlocked.include
 
 function fmt(n){
   if(n<1000) return "$"+(Math.round(n*100)/100).toLocaleString("en-US");
-  const u=[[1e33,"Dc"],[1e30,"No"],[1e27,"Oc"],[1e24,"Sp"],[1e21,"Sx"],[1e18,"Qi"],[1e15,"Q"],[1e12,"T"],[1e9,"B"],[1e6,"M"],[1e3,"K"]];
+  if(n>=1e51) return "$"+n.toExponential(2).replace("e+","e");
+  const u=[[1e48,"Qid"],[1e45,"Qad"],[1e42,"Td"],[1e39,"Dd"],[1e36,"Ud"],[1e33,"Dc"],[1e30,"No"],[1e27,"Oc"],[1e24,"Sp"],[1e21,"Sx"],[1e18,"Qi"],[1e15,"Q"],[1e12,"T"],[1e9,"B"],[1e6,"M"],[1e3,"K"]];
   for(const [v,s] of u) if(n>=v) return "$"+parseFloat((n/v).toFixed(n/v>=100?0:n/v>=10?1:2))+s;
 }
 function oneIn(p){
@@ -513,7 +650,8 @@ function oneIn(p){
   if(x<1.05) return "always";
   if(x<10) return "1 in "+x.toFixed(1).replace(/\.0$/,"");
   if(x<1e6) return "1 in "+Math.round(x).toLocaleString("en-US");
-  const u=[[1e27,"octillion"],[1e24,"septillion"],[1e21,"sextillion"],[1e18,"quintillion"],[1e15,"quadrillion"],[1e12,"trillion"],[1e9,"billion"],[1e6,"million"]];
+  if(x>=1e36) return "1 in 10^"+Math.round(Math.log10(x));
+  const u=[[1e33,"decillion"],[1e30,"nonillion"],[1e27,"octillion"],[1e24,"septillion"],[1e21,"sextillion"],[1e18,"quintillion"],[1e15,"quadrillion"],[1e12,"trillion"],[1e9,"billion"],[1e6,"million"]];
   for(const [v,s] of u) if(x>=v*0.9995) return "1 in "+(x/v).toFixed(x/v>=100?0:1).replace(/\.0$/,"")+" "+s;
 }
 
@@ -522,6 +660,9 @@ return {TIERS,ITEMS,BY_TIER,MACHINES,ACH,DAILY,COLL_MILESTONES,PITY_SPINS,tierDi
   luckBonus,effLuck,boostMult,canAfford,fmt,oneIn,setRand,addItem,dayKey,REBIRTH_LUCK,baseOdds,WORLD,setWorld,applyCmd,unlockAll,
   escrowStart,escrowAdd,escrowRemove,escrowMoney,escrowReturn,escrowFinish,validOffer,offerValue,
   FEATURES,setFeatures,maxRollTier,machineOpen,rbLuck,rbMoney,
+  WIPE,wipeIfOld,
+  xpNeed,xpLevel,xpTotalFor,LEVEL_UNLOCKS,unlockLevel,isUnlocked,fixLevels,addXp,
+  SODAS,SHOP_EVERY,shopWindow,shopStock,sodaPrice,shopBought,buySoda,drinkSoda,sodaMult,
   PETS,PET_UNLOCK,PET_SPIN,PET_SLOTS,TURBO_COST,TURBO2_COST,TURBO_COSTS,TURBO_MAX,turboRefund,turboLv,turboBatch,buyTurbo2,maxSpeed,TRADE_COOLDOWN,petLuck,petMoney,unlockPets,petDist,spinPet,equipPet,unequipPet,sellPet,buyTurbo,unlockCrafter,craft,craftable,CRAFTER_UNLOCK,CRAFT_COST,NEW_SHAPES};
 })();
 if (typeof module!=="undefined") module.exports=G;
