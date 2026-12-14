@@ -9,6 +9,10 @@ const SAFE=CG || window.SAFEMODE===true || new URLSearchParams(location.search).
 const within=(p,ms,fallback)=>Promise.race([Promise.resolve(p).catch(()=>fallback),new Promise(r=>setTimeout(()=>r(fallback),ms))]);
 let cloudDown=false;
 G.setFeatures({newTiers:false,u11:false}); // turned on at release time (or for owners / early access)
+// Update 13 (quests, mutations, titles, collection rewards, languages, Christmas): early access on the school version first.
+// CrazyGames gets it later: set window.U13=true in its index.html (or remove "!CG ||" here).
+const U13=!CG || window.U13===true;
+G.setFeatures({u13:U13});
 let net;
 const {TIERS,ITEMS,MACHINES,ACH,DAILY,COLL_MILESTONES,PITY_SPINS,fmt,oneIn}=G;
 const $=id=>document.getElementById(id);
@@ -23,7 +27,7 @@ function fix(s){ if(CG) G.wipeIfOld(s); G.fixLevels(s);   // school version keep
   for(const k in d.settings) if(s.settings[k]===undefined) s.settings[k]=d.settings[k];
   for(const k in d.stats) if(s.stats[k]===undefined) s.stats[k]=d.stats[k]; return s; }
 let saveT=0, dirty=false, lastCloud=0, cloudBusy=false;
-function save(){ dirty=true; clearTimeout(saveT); saveT=setTimeout(()=>{ try{ localStorage.setItem(KEY+":"+net.myUid(),JSON.stringify(S)); }catch(e){} },250); }
+function save(){ if(S&&U13){ G.mutTrim(S); u13Soon(); } dirty=true; clearTimeout(saveT); saveT=setTimeout(()=>{ try{ localStorage.setItem(KEY+":"+net.myUid(),JSON.stringify(S)); }catch(e){} },250); }
 let cloudBack=0;   // after a failed save, wait before trying again so writes don't pile up and lag the game
 async function cloudSave(force){
   if(!S||!dirty||cloudBusy||BLOCKED) return;
@@ -91,9 +95,12 @@ const safeImg=s=>typeof s==="string"&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$
 function pfpHTML(uid,i,size){ const v=picOf(uid); if(v&&safeImg(v.pfp)) return `<img src="${v.pfp}" width="${size}" height="${size}" alt="" style="border-radius:50%;object-fit:cover;width:${size}px;height:${size}px;flex:none">`; return avatar(i,size); }
 // Avatars 0-7 are faces. 8+ are icons (some are unlocked by getting a rarity: need = rarity number)
 const AV2=[["star",48],["crown",45,0,11],["flame",12],["gem",310],["planet",255],["heart",345],["bolt",55],["snowflake",195],["mushroom",355],["eye",185],["skull",0],["sword",210],["trophy",42,0,16],["cube",280],["moon",230],["ski",200,0,22],["star",0,1,27]];
-const AV_COUNT=8+AV2.length;
+const AV_COUNT=8+AV2.length, AV_COLL=AV_COUNT;   // after these: one collection picture per rarity (Update 13)
+const avColl=i=>i>=AV_COLL && i<AV_COLL+TIERS.length ? i-AV_COLL : -1;
 const avNeed=i=>i<8?0:(AV2[i-8][3]||0);
 function avatar(i,size){
+  if(avColl(i)>=0){ const t=avColl(i), c=TIERS[t].c, z=size||64;
+    return `<svg viewBox="0 0 64 64" width="${z}" height="${z}" aria-hidden="true"><rect width="64" height="64" fill="#120a24"/><circle cx="32" cy="32" r="27" fill="none" stroke="${c}" stroke-width="5"/><g transform="translate(14 13) scale(.56)" fill="${c}" stroke="${c}" color="${c}">${P.trophy||P.star}</g><text x="32" y="58" text-anchor="middle" font-size="9" font-weight="700" fill="#fff" font-family="sans-serif">${TIERS[t].n.slice(0,9)}</text></svg>`; }
   if(i>=8 && AV2[i-8]){
     const [sh,h,rainbow]=AV2[i-8], z=size||64;
     const bg=rainbow?`<defs><linearGradient id="rb${i}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff00ff"/><stop offset=".35" stop-color="#00e5ff"/><stop offset=".7" stop-color="#ffe600"/><stop offset="1" stop-color="#ff0080"/></linearGradient></defs><rect width="64" height="64" fill="url(#rb${i})"/>`:`<rect width="64" height="64" fill="hsl(${h} 60% 18%)"/><circle cx="32" cy="32" r="28" fill="hsl(${h} 70% 30%)"/>`;
@@ -202,7 +209,7 @@ function confStep(){
 function shake(){ if(!S.settings.shake||S.settings.reduce) return; document.body.classList.remove("shake"); void document.body.offsetWidth; document.body.classList.add("shake"); setTimeout(()=>document.body.classList.remove("shake"),1600); }
 
 /* ---------- navigation ---------- */
-const VIEWS=[["spin","Spin"],["machines","Machines"],["inventory","Inventory"],["crafter","Crafter"],["pets","Spin Pets"],["shop","Shop"],["chat","Chat"],["trade","Trade"],["friends","Friends"],["collection","Collection"],["rebirth","Rebirth"],["daily","Daily Rewards"],["leaderboards","Leaderboards"],["achievements","Achievements"],["profile","Profile"],["settings","Settings"],["rules","Rules & Privacy"],["updates","Updates"]];
+const VIEWS=[["spin","Spin"],["xmas","🎄 Christmas"],["machines","Machines"],["inventory","Inventory"],["crafter","Crafter"],["pets","Spin Pets"],["shop","Shop"],["chat","Chat"],["trade","Trade"],["friends","Friends"],["collection","Collection"],["rebirth","Rebirth"],["daily","Daily Rewards"],["leaderboards","Leaderboards"],["achievements","Achievements"],["profile","Profile"],["settings","Settings"],["rules","Rules & Privacy"],["updates","Updates"]];
 let view="spin";
 /* ---------- Server sleeping: when Firebase's free daily limit is used up ----------
    Trade, Friends and Leaderboards get a lock until the server wakes up (Firebase resets at midnight in California).
@@ -225,7 +232,7 @@ function setSleeping(on){
 function noteErr(e){ if(isQuota(e)) setSleeping(true); }
 function renderNav(){
   const dailyReady=S&&G.dailyState(S,new Date(net.serverNowSync())).canClaim, rbReady=S&&S.money>=G.rebirthCost(S.rebirths);
-  const html=VIEWS.filter(([k])=>(k!=="crafter"||G.FEATURES.newTiers)&&((k!=="pets"&&k!=="chat")||G.FEATURES.u11)&&!(SAFE&&k==="chat")).map(([k,n])=>{ const lk=!lvOpen(k); return `<button data-v="${k}" aria-current="${k===view}" class="${lk?"lvLocked":sleeping&&SLEEP_TABS.includes(k)?"zz":""}" ${lk?`title="Level up to ${G.unlockLevel(k)} to unlock this tab!"`:""}>${lk||(sleeping&&SLEEP_TABS.includes(k))?"🔒 ":""}${n}${(k==="daily"&&dailyReady)||(k==="rebirth"&&rbReady)||(k==="friends"&&friendReqs>0)||(k==="updates"&&S&&(S.seenVer||0)<GAME_VERSION)?'<span class="dot"></span>':""}</button>`; }).join("");
+  const html=VIEWS.filter(([k])=>(k!=="xmas"||U13)&&(k!=="crafter"||G.FEATURES.newTiers)&&((k!=="pets"&&k!=="chat")||G.FEATURES.u11)&&!(SAFE&&k==="chat")).map(([k,n])=>{ const lk=!lvOpen(k); return `<button data-v="${k}" aria-current="${k===view}" class="${lk?"lvLocked":sleeping&&SLEEP_TABS.includes(k)?"zz":""}" ${lk?`title="Level up to ${G.unlockLevel(k)} to unlock this tab!"`:""}>${lk||(sleeping&&SLEEP_TABS.includes(k))?"🔒 ":""}${n}${(k==="daily"&&(dailyReady||questReady()))||(k==="xmas"&&U13&&G.xmasLive(net.serverNowSync())&&!(S&&S.xmasSeen))||(k==="rebirth"&&rbReady)||(k==="friends"&&friendReqs>0)||(k==="updates"&&S&&(S.seenVer||0)<GAME_VERSION)?'<span class="dot"></span>':""}</button>`; }).join("");
   const html2=html;
   if($("nav").innerHTML!==html2) $("nav").innerHTML=html2;
 }
@@ -242,13 +249,13 @@ function go(v){
   document.querySelectorAll(".view").forEach(s=>s.hidden=s.id!=="v-"+v);
   renderNav(); renderView(); window.scrollTo({top:0});
 }
-function renderView(){ ({spin:renderSpin,machines:renderMachines,inventory:renderInv,crafter:renderCrafter,pets:renderPets,shop:renderShop,chat:renderChat,trade:renderTrade,friends:renderFriends,collection:renderColl,rebirth:renderRebirth,daily:renderDaily,leaderboards:renderLB,achievements:renderAch,profile:renderProfile,settings:renderSettings,rules:renderRules,updates:renderUpdates})[view](); }
+function renderView(){ ({spin:renderSpin,machines:renderMachines,inventory:renderInv,crafter:renderCrafter,pets:renderPets,shop:renderShop,chat:renderChat,trade:renderTrade,friends:renderFriends,collection:renderColl,rebirth:renderRebirth,daily:renderDaily,xmas:renderXmas,leaderboards:renderLB,achievements:renderAch,profile:renderProfile,settings:renderSettings,rules:renderRules,updates:renderUpdates})[view](); }
 
 /* ---------- top bar ---------- */
 let shownMoney=0, moneyRaf=0;
 /* ---------- LEVELS & XP (Update 12) ---------- */
 const lvOpen=k=>!S || G.isUnlocked(S,k);
-const ALWAYS_TABS=["spin","inventory","settings","rules","updates","leaderboards","profile"];
+const ALWAYS_TABS=["spin","inventory","settings","rules","updates","leaderboards","profile","xmas"];
 function gainXp(n){ if(!S||!n) return; G.addXp(S,n); renderXp(); }
 let lastLv=0, lvQueue=[];
 const TAB_TIPS={
@@ -452,6 +459,7 @@ function doSpin(opts){
     if(autoOn && it.t>=2 && (S.settings.antiStop || (S.settings.rarityPop && (S.settings.autoSpeed??50)>=70))) rarityPop(it.t);
     if(!fastAuto() && !S.settings.reduce && it.t>=1){ const bu=$("burst"); bu.style.setProperty("--bc",TIERS[it.t].c); bu.classList.remove("go"); void bu.offsetWidth; bu.classList.add("go");
       if(it.t>=2){ const tag=document.createElement("div"); tag.className="tierTag"; tag.style.setProperty("--tc",TIERS[it.t].c); tag.textContent=TIERS[it.t].n.toUpperCase()+"!"; $("slot").prepend(tag); } }
+    if(r.mut!=null) showMut(it,r.mut);
     afterSpin(r,dist);
   }, realDur);
 }
@@ -592,22 +600,25 @@ $("mgrid").addEventListener("click",e=>{
 let sellArm=0;
 function renderInv(){
   const f=$("invFilter");
-  if(!f.options.length) f.innerHTML=`<option value="all">All rarities</option><option value="fav">Favorites</option><option value="lock">Locked</option>`+TIERS.map((t,i)=>`<option value="${i}">${t.n}</option>`).join("");
+  if(!f.options.length) f.innerHTML=`<option value="all">All rarities</option><option value="fav">Favorites</option><option value="lock">Locked</option>`+(U13?`<option value="mut">✨ Mutated</option>`:"")+TIERS.map((t,i)=>`<option value="${i}">${t.n}</option>`).join("");
   const q=$("invSearch").value.trim().toLowerCase(), fv=f.value, so=$("invSort").value;
-  let rows=Object.entries(S.inv).map(([k,e])=>({it:ITEMS[+k],e}));
-  if(q) rows=rows.filter(r=>r.it.name.toLowerCase().includes(q));
-  if(fv==="fav") rows=rows.filter(r=>r.e.fav); else if(fv==="lock") rows=rows.filter(r=>r.e.lock); else if(fv!=="all") rows=rows.filter(r=>r.it.t===+fv);
-  const cmp={rarity:(a,b)=>b.it.t-a.it.t||b.it.price-a.it.price, value:(a,b)=>b.it.price*b.e.q-a.it.price*a.e.q, date:(a,b)=>b.e.at-a.e.at, qty:(a,b)=>b.e.q-a.e.q}[so];
+  let rows=[];
+  for(const [k,e] of Object.entries(S.inv)){ const it=ITEMS[+k], nq=e.q-G.mutSum(e);
+    if(nq>0) rows.push({it,e,q:nq,val:it.price,mi:null});
+    for(const i in (e.m||{})) if(e.m[i]>0){ const M=G.MUTATIONS[i]; rows.push({it,e,q:e.m[i],val:Math.round(it.price*M.m),mi:+i}); } }
+  if(q) rows=rows.filter(r=>r.it.name.toLowerCase().includes(q)||(r.mi!=null&&G.MUTATIONS[r.mi].n.toLowerCase().includes(q)));
+  if(fv==="fav") rows=rows.filter(r=>r.e.fav); else if(fv==="lock") rows=rows.filter(r=>r.e.lock); else if(fv==="mut") rows=rows.filter(r=>r.mi!=null); else if(fv!=="all") rows=rows.filter(r=>r.it.t===+fv);
+  const cmp={rarity:(a,b)=>b.it.t-a.it.t||b.val-a.val, value:(a,b)=>b.val*b.q-a.val*a.q, date:(a,b)=>b.e.at-a.e.at, qty:(a,b)=>b.q-a.q}[so];
   rows.sort(cmp);
   $("invCount").textContent=G.invCount(S).toLocaleString("en-US")+" / "+G.capacity(S).toLocaleString("en-US")+" items";
   $("invValue").textContent="Total value "+fmt(G.invValue(S));
-  $("invGrid").innerHTML = rows.length ? rows.map(({it,e})=>`<div class="icard t${it.t}">
-    <span class="qty">x${e.q}</span>
+  $("invGrid").innerHTML = rows.length ? rows.map(({it,e,q,val,mi})=>mi!=null ? mutCard(it,e,q,val,mi) : `<div class="icard t${it.t}">
+    <span class="qty">x${q}</span>
     <div class="tg"><button class="tgb" data-fav="${it.id}" aria-pressed="${e.fav}" aria-label="Favorite" title="Favorite">★</button><button class="tgb" data-lock="${it.id}" aria-pressed="${e.lock}" aria-label="Lock" title="Lock (can't be sold)">${e.lock?"🔒":"🔓"}</button></div>
     <button class="ic" data-info="${it.id}" aria-label="Item details">${art(it)}</button>
     <div class="nm">${esc(it.name)}</div>
     <div class="row"><span class="tname">${TIERS[it.t].n}</span><b>${fmt(it.price)}</b></div>
-    <div class="acts"><button class="btn sm" data-sell="${it.id}" ${e.lock?"disabled":""}>Sell 1</button>${e.q>1?`<button class="btn sm" data-sellall="${it.id}" ${e.lock?"disabled":""}>Sell all ${e.q}</button>`:""}</div>
+    <div class="acts"><button class="btn sm" data-sell="${it.id}" ${e.lock?"disabled":""}>Sell 1</button>${q>1?`<button class="btn sm" data-sellall="${it.id}" ${e.lock?"disabled":""}>Sell all ${q}</button>`:""}</div>
   </div>`).join("") : `<div class="empty" style="grid-column:1/-1">${Object.keys(S.inv).length?"No items match.":"Your inventory is empty. Go spin!"}</div>`;
 }
 ["invSearch","invFilter","invSort"].forEach(id=>$(id).addEventListener("input",renderInv));
@@ -617,7 +628,8 @@ $("invGrid").addEventListener("click",e=>{
   if(d.fav){ const x=S.inv[d.fav]; x.fav=!x.fav; }
   else if(d.lock){ const x=S.inv[d.lock]; x.lock=!x.lock; G.checkAch(S).forEach(a=>toast(`<b>Achievement: ${esc(a.name)}</b><br>${rwText(a.rw)}`)); }
   else if(d.sell){ const g=G.sell(S,+d.sell,1); if(g){ sfx("sell"); toast("Sold for "+fmt(g)+" · +1 XP"); gainXp(1); coinBurst(e.target); } }
-  else if(d.sellall){ const q=S.inv[d.sellall].q, g=G.sell(S,+d.sellall,q); if(g){ sfx("sell"); toast("Sold for "+fmt(g)+" · +"+Math.min(10,q)+" XP"); gainXp(Math.min(10,q)); coinBurst(e.target); } }
+  else if(d.msell){ const [id,mi]=d.msell.split(":").map(Number), g=G.sell(S,id,1,mi); if(g){ sfx("sell"); toast("Sold for "+fmt(g)+" · +1 XP"); gainXp(1); coinBurst(e.target); } }
+  else if(d.sellall){ const x=S.inv[d.sellall], q=x.q-G.mutSum(x), g=G.sell(S,+d.sellall,q); if(g){ sfx("sell"); toast("Sold for "+fmt(g)+" · +"+Math.min(10,q)+" XP"); gainXp(Math.min(10,q)); coinBurst(e.target); } }
   else if(d.info){ itemInfo(+d.info); return; }
   G.checkAch(S); save(); renderTop(); renderInv(); renderNav();
 });
@@ -647,20 +659,25 @@ document.addEventListener("keydown",e=>{ if(e.key==="Escape") closeModal(); });
 
 /* ---------- COLLECTION ---------- */
 function renderColl(){
-  const nFound=Object.keys(S.found).length, pct=G.collectionPct(S);
+  const nFound=Object.keys(S.found).filter(k=>ITEMS[+k]&&!ITEMS[+k].xmas).length, pct=G.collectionPct(S), nAll=ITEMS.filter(i=>!i.xmas).length;   // December items are in the Christmas tab
   const best=S.stats.bestId>=0?ITEMS[S.stats.bestId]:null;
-  $("cstats").innerHTML=`<div class="panel"><span class="muted">Discovered</span><b>${nFound} / ${ITEMS.length}</b></div>
+  $("cstats").innerHTML=`<div class="panel"><span class="muted">Discovered</span><b>${nFound} / ${nAll}</b></div>
     <div class="panel"><span class="muted">Completion</span><b>${(pct*100).toFixed(1)}%</b></div>
     <div class="panel t${best?best.t:0}"><span class="muted">Rarest item</span><b class="tname" style="font-size:20px">${best?esc(best.name):"None yet"}</b></div>
-    <div class="panel"><span class="muted">Collection luck bonus</span><b>+${Math.round(G.collBonus(S)*100)}%</b></div>`;
+    <div class="panel"><span class="muted">Collection luck bonus</span><b>+${Math.round(((1+G.collBonus(S))*(1+G.COLL_TIER_LUCK*(S.collTiers||[]).length)-1)*100)}%</b></div>`;
   $("cms").innerHTML=COLL_MILESTONES.map(([p,txt],i)=>`<span class="${S.collRewards.includes(i)?"got":""}">${Math.round(p*100)}%: ${txt}</span>`).join("");
   let html="";
   TIERS.forEach((t,ti)=>{
     if(ti>G.maxRollTier()) return;
-    const list=ITEMS.filter(i=>i.t===ti), got=list.filter(i=>S.found[i.id]).length;
-    html+=`<h2 class="t${ti}" style="font-size:22px;margin-top:8px"><span class="tname">${t.n}</span> <span class="muted" style="font-size:16px">${got}/${list.length}</span></h2>
+    const list=ITEMS.filter(i=>i.t===ti&&!i.xmas), got=list.filter(i=>S.found[i.id]).length;
+    const done=(S.collTiers||[]).includes(ti);
+    html+=`<h2 class="t${ti}" style="font-size:22px;margin-top:8px"><span class="tname">${t.n}</span> <span class="muted" style="font-size:16px">${got}/${list.length}</span>${U13&&G.collTierCount(S,ti).all?`<span class="cRw ${done?"got":""}">${done?"✓ Complete: ":"Complete it: "}+2% luck, profile picture & banner</span>`:""}</h2>
       <div class="cgrid">${list.map(it=>{const n=S.found[it.id]||0; return `<button class="citem t${it.t} ${n?"":"unk"}" data-info="${it.id}">${art(it,!n)}<div class="n">${n?esc(it.name):"???"}</div><div class="muted">${n?"x"+n+" obtained":(it.ex?"Exclusive":"Not found")}</div></button>`}).join("")}</div>`;
   });
+  if(U13){ const mf=S.mutFound||{};
+    html+=`<h2 style="font-size:22px;margin-top:18px">✨ Mutations <span class="muted" style="font-size:16px">${Object.keys(mf).length}/${G.MUTATIONS.length}</span></h2>
+      <p class="muted" style="margin:0 0 10px">Every spin has a 1 in 40 chance to give a mutated item. Mutated items are worth more, and Sell All never sells them.</p>
+      <div class="mgrid">${G.MUTATIONS.map(M=>{ const n=mf[M.i]||0; return `<div class="mchip ${n?"":"unk"} fx-${M.fx}" style="--mc:${M.c}"><b>${n?esc(M.n):"???"}</b><span>x${M.m} value</span><small>${n?"Found "+n+"x":oneIn(G.mutOdds(M.i))}</small></div>`; }).join("")}</div>`; }
   $("cgroups").innerHTML=html;
 }
 $("cgroups").addEventListener("click",e=>{ const b=e.target.closest("[data-info]"); if(b) itemInfo(+b.dataset.info); });
@@ -690,7 +707,205 @@ document.addEventListener("click",e=>{
 });
 
 /* ---------- DAILY ---------- */
-function renderDaily(){
+
+
+/* ---------- Languages (Update 13): menus and buttons. Item and rarity names stay English for everyone. ---------- */
+// English text -> [Svenska, Español, Deutsch, Français, Português, Türkçe]
+const LANGS=["sv","es","de","fr","pt","tr"];
+const I18N={
+"Spin":["Snurra","Girar","Drehen","Tourner","Girar","Çevir"],
+"Christmas":["Jul","Navidad","Weihnachten","Noël","Natal","Noel"],
+"Machines":["Maskiner","Máquinas","Maschinen","Machines","Máquinas","Makineler"],
+"Inventory":["Förråd","Inventario","Inventar","Inventaire","Inventário","Envanter"],
+"Crafter":["Smedja","Taller","Schmiede","Atelier","Oficina","Zanaat"],
+"Spin Pets":["Snurrdjur","Mascotas","Dreh-Haustiere","Animaux","Mascotes","Evcil Hayvanlar"],
+"Shop":["Butik","Tienda","Laden","Boutique","Loja","Mağaza"],
+"Trade":["Byten","Intercambio","Handel","Échange","Troca","Takas"],
+"Friends":["Vänner","Amigos","Freunde","Amis","Amigos","Arkadaşlar"],
+"Collection":["Samling","Colección","Sammlung","Collection","Coleção","Koleksiyon"],
+"Rebirth":["Återfödelse","Renacer","Wiedergeburt","Renaissance","Renascer","Yeniden Doğuş"],
+"Daily Rewards":["Dagliga belöningar","Premios diarios","Tägliche Belohnungen","Récompenses quotidiennes","Recompensas diárias","Günlük Ödüller"],
+"Leaderboards":["Topplistor","Clasificaciones","Bestenlisten","Classements","Classificações","Sıralamalar"],
+"Achievements":["Prestationer","Logros","Erfolge","Succès","Conquistas","Başarımlar"],
+"Profile":["Profil","Perfil","Profil","Profil","Perfil","Profil"],
+"Settings":["Inställningar","Ajustes","Einstellungen","Paramètres","Configurações","Ayarlar"],
+"Rules & Privacy":["Regler & integritet","Reglas y privacidad","Regeln & Datenschutz","Règles et confidentialité","Regras e privacidade","Kurallar ve Gizlilik"],
+"Updates":["Uppdateringar","Novedades","Updates","Mises à jour","Atualizações","Güncellemeler"],
+"Press SPIN":["Tryck på SPIN","Pulsa SPIN","Drück SPIN","Appuie sur SPIN","Aperte SPIN","SPIN'e bas"],
+"It's free":["Det är gratis","Es gratis","Es ist kostenlos","C'est gratuit","É grátis","Ücretsiz"],
+"Auto Spin":["Autosnurr","Giro automático","Auto-Dreh","Tour auto","Giro automático","Otomatik Çevir"],
+"Stop":["Stopp","Parar","Stopp","Stop","Parar","Durdur"],
+"Out of money":["Slut på pengar","¿Sin dinero","Kein Geld mehr","Plus d'argent","Sem dinheiro","Paran mı bitti"],
+"Free emergency spin":["Gratis nödsnurr","Giro de emergencia gratis","Kostenloser Notfall-Dreh","Tour d'urgence gratuit","Giro de emergência grátis","Ücretsiz acil çevirme"],
+"Pity meter":["Pity-mätare","Medidor de pity","Pity-Anzeige","Jauge de pitié","Medidor de pity","Acıma sayacı"],
+"or better":["eller bättre","o mejor","oder besser","ou mieux","ou melhor","veya daha iyisi"],
+"Free spins":["Gratissnurr","Giros gratis","Gratis-Drehs","Tours gratuits","Giros grátis","Ücretsiz çevirmeler"],
+"Auto Spin settings":["Autosnurr-inställningar","Ajustes del giro automático","Auto-Dreh-Einstellungen","Réglages du tour auto","Configurações do giro automático","Otomatik çevirme ayarları"],
+"Stop when I get":["Stoppa när jag får","Parar cuando consiga","Stoppen, wenn ich bekomme","Arrêter quand j'obtiens","Parar quando eu pegar","Şunu alınca dur"],
+"Never stop for items":["Stoppa aldrig för föremål","Nunca parar por objetos","Nie für Items stoppen","Ne jamais s'arrêter","Nunca parar por itens","Eşyalar için asla durma"],
+"Auto-sell":["Autosälj","Venta automática","Auto-Verkauf","Vente auto","Venda automática","Otomatik sat"],
+"Recent spins":["Senaste snurr","Giros recientes","Letzte Drehs","Tours récents","Giros recentes","Son çevirmeler"],
+"Nothing yet":["Inget än","Nada todavía","Noch nichts","Rien pour l'instant","Nada ainda","Henüz bir şey yok"],
+"Odds":["Chanser","Probabilidades","Chancen","Chances","Chances","Olasılıklar"],
+"All rarities":["Alla sällsyntheter","Todas las rarezas","Alle Seltenheiten","Toutes les raretés","Todas as raridades","Tüm nadirlikler"],
+"Favorites":["Favoriter","Favoritos","Favoriten","Favoris","Favoritos","Favoriler"],
+"Locked":["Låsta","Bloqueados","Gesperrt","Verrouillés","Bloqueados","Kilitli"],
+"Mutated":["Muterade","Mutados","Mutiert","Mutés","Mutados","Mutasyonlu"],
+"Sort: Rarity":["Sortera: sällsynthet","Ordenar: rareza","Sortieren: Seltenheit","Trier : rareté","Ordenar: raridade","Sırala: nadirlik"],
+"Sort: Value":["Sortera: värde","Ordenar: valor","Sortieren: Wert","Trier : valeur","Ordenar: valor","Sırala: değer"],
+"Sort: Newest":["Sortera: nyast","Ordenar: más nuevo","Sortieren: Neueste","Trier : plus récent","Ordenar: mais novo","Sırala: en yeni"],
+"Sort: Quantity":["Sortera: antal","Ordenar: cantidad","Sortieren: Anzahl","Trier : quantité","Ordenar: quantidade","Sırala: miktar"],
+"Sell All":["Sälj allt","Vender todo","Alles verkaufen","Tout vendre","Vender tudo","Hepsini sat"],
+"Sell 1":["Sälj 1","Vender 1","1 verkaufen","Vendre 1","Vender 1","1 sat"],
+"Click again to confirm":["Klicka igen för att bekräfta","Pulsa otra vez para confirmar","Nochmal klicken zum Bestätigen","Clique encore pour confirmer","Clique de novo para confirmar","Onaylamak için tekrar tıkla"],
+"Your inventory is empty. Go spin":["Ditt förråd är tomt. Snurra","Tu inventario está vacío. ¡A girar","Dein Inventar ist leer. Los, dreh","Ton inventaire est vide. Va tourner","Seu inventário está vazio. Vá girar","Envanterin boş. Hadi çevir"],
+"No items match":["Inga föremål matchar","Ningún objeto coincide","Keine passenden Items","Aucun objet trouvé","Nenhum item encontrado","Eşleşen eşya yok"],
+"Daily Quests":["Dagliga uppdrag","Misiones diarias","Tägliche Quests","Quêtes quotidiennes","Missões diárias","Günlük Görevler"],
+"Claim":["Hämta","Reclamar","Abholen","Récupérer","Resgatar","Al"],
+"Claim today's reward":["Hämta dagens belöning","Reclamar el premio de hoy","Heutige Belohnung abholen","Récupérer la récompense du jour","Resgatar a recompensa de hoje","Bugünün ödülünü al"],
+"Claimed":["Hämtad","Reclamado","Abgeholt","Récupéré","Resgatado","Alındı"],
+"Done":["Klart","Hecho","Fertig","Fini","Feito","Tamam"],
+"Not yet":["Inte än","Todavía no","Noch nicht","Pas encore","Ainda não","Henüz değil"],
+"Nickname":["Smeknamn","Apodo","Spitzname","Pseudo","Apelido","Takma ad"],
+"Save":["Spara","Guardar","Speichern","Enregistrer","Salvar","Kaydet"],
+"Sound":["Ljud","Sonido","Sound","Son","Som","Ses"],
+"Music":["Musik","Música","Musik","Musique","Música","Müzik"],
+"Music volume":["Musikvolym","Volumen de música","Musiklautstärke","Volume de la musique","Volume da música","Müzik sesi"],
+"Sound effects volume":["Ljudeffektvolym","Volumen de efectos","Effektlautstärke","Volume des effets","Volume dos efeitos","Efekt sesi"],
+"Mute all sounds":["Stäng av allt ljud","Silenciar todo","Alles stummschalten","Couper tous les sons","Silenciar tudo","Tüm sesleri kapat"],
+"Effects and look":["Effekter och utseende","Efectos y aspecto","Effekte und Aussehen","Effets et apparence","Efeitos e visual","Efektler ve görünüm"],
+"Screen shaking":["Skärmskakning","Temblor de pantalla","Bildschirmwackeln","Secousses de l'écran","Tremor da tela","Ekran sarsıntısı"],
+"Reduce animations":["Färre animationer","Reducir animaciones","Animationen reduzieren","Réduire les animations","Reduzir animações","Animasyonları azalt"],
+"Neon theme":["Neontema","Tema neón","Neon-Thema","Thème néon","Tema neon","Neon tema"],
+"Purple":["Lila","Morado","Lila","Violet","Roxo","Mor"],"Cyan":["Cyan","Cian","Cyan","Cyan","Ciano","Camgöbeği"],"Pink":["Rosa","Rosa","Pink","Rose","Rosa","Pembe"],
+"Auto Spin speed":["Autosnurr-hastighet","Velocidad del giro automático","Auto-Dreh-Tempo","Vitesse du tour auto","Velocidade do giro automático","Otomatik çevirme hızı"],
+"Turbo Auto Spin":["Turbo-autosnurr","Giro automático turbo","Turbo-Auto-Dreh","Tour auto turbo","Giro automático turbo","Turbo otomatik çevirme"],
+"Online":["Online","En línea","Online","En ligne","Online","Çevrimiçi"],
+"Global announcement sounds":["Ljud för globala meddelanden","Sonidos de anuncios globales","Töne für globale Meldungen","Sons des annonces globales","Sons dos anúncios globais","Küresel duyuru sesleri"],
+"Language":["Språk","Idioma","Sprache","Langue","Idioma","Dil"],
+"Item Collection":["Föremålssamling","Colección de objetos","Item-Sammlung","Collection d'objets","Coleção de itens","Eşya Koleksiyonu"],
+"Collection rewards":["Samlingsbelöningar","Premios de colección","Sammlungsbelohnungen","Récompenses de collection","Recompensas da coleção","Koleksiyon ödülleri"],
+"Richest":["Rikast","Más ricos","Am reichsten","Les plus riches","Mais ricos","En zenginler"],
+"Most spins":["Flest snurr","Más giros","Meiste Drehs","Le plus de tours","Mais giros","En çok çevirme"],
+"Rarest item":["Sällsyntaste föremål","Objeto más raro","Seltenstes Item","Objet le plus rare","Item mais raro","En nadir eşya"],
+"Most rebirths":["Flest återfödelser","Más renacimientos","Meiste Wiedergeburten","Le plus de renaissances","Mais renascimentos","En çok yeniden doğuş"],
+"Most trades":["Flest byten","Más intercambios","Meiste Trades","Le plus d'échanges","Mais trocas","En çok takas"],
+"Total earned":["Totalt tjänat","Total ganado","Insgesamt verdient","Total gagné","Total ganho","Toplam kazanç"],
+"Highest level":["Högsta nivå","Nivel más alto","Höchstes Level","Niveau le plus haut","Nível mais alto","En yüksek seviye"],
+"Player":["Spelare","Jugador","Spieler","Joueur","Jogador","Oyuncu"],
+"Soda Shop":["Läskbutik","Tienda de refrescos","Limo-Laden","Boutique de sodas","Loja de refrigerantes","Gazoz Dükkanı"],
+"Add a friend":["Lägg till en vän","Añadir un amigo","Freund hinzufügen","Ajouter un ami","Adicionar amigo","Arkadaş ekle"],
+"Friend requests":["Vänförfrågningar","Solicitudes de amistad","Freundschaftsanfragen","Demandes d'ami","Pedidos de amizade","Arkadaşlık istekleri"],
+"Your friends":["Dina vänner","Tus amigos","Deine Freunde","Tes amis","Seus amigos","Arkadaşların"],
+"Christmas Event":["Julevent","Evento de Navidad","Weihnachts-Event","Événement de Noël","Evento de Natal","Noel Etkinliği"],
+"December items":["Decemberföremål","Objetos de diciembre","Dezember-Items","Objets de décembre","Itens de dezembro","Aralık eşyaları"],
+"Opens soon":["Öppnar snart","Abre pronto","Öffnet bald","Ouvre bientôt","Abre em breve","Yakında açılıyor"],
+"Event over":["Eventet är slut","Evento terminado","Event vorbei","Événement terminé","Evento encerrado","Etkinlik bitti"],
+"Displayed title":["Visad titel","Título mostrado","Angezeigter Titel","Titre affiché","Título exibido","Gösterilen unvan"],
+"Banner":["Banderoll","Banner","Banner","Bannière","Banner","Afiş"],
+"Continue":["Fortsätt","Continuar","Weiter","Continuer","Continuar","Devam"],
+"Close":["Stäng","Cerrar","Schließen","Fermer","Fechar","Kapat"],
+"Nice":["Snyggt","Genial","Super","Super","Boa","Harika"],
+"Show me":["Visa mig","Muéstrame","Zeig's mir","Montre-moi","Me mostra","Göster"],
+"Coming soon":["Kommer snart","Próximamente","Bald verfügbar","Bientôt","Em breve","Yakında"],
+"Rebirths":["Återfödelser","Renacimientos","Wiedergeburten","Renaissances","Renascimentos","Yeniden doğuşlar"],
+"Only unlocked":["Endast upplåsta","Solo desbloqueadas","Nur freigeschaltete","Seulement débloquées","Só desbloqueadas","Sadece açılanlar"],
+"Menus and buttons are translated. Item and rarity names stay the same for everyone":["Menyer och knappar är översatta. Namn på föremål och sällsyntheter är samma för alla","Los menús y botones están traducidos. Los nombres de objetos y rarezas son iguales para todos","Menüs und Buttons sind übersetzt. Item- und Seltenheitsnamen bleiben für alle gleich","Les menus et boutons sont traduits. Les noms d'objets et de raretés restent les mêmes pour tous","Menus e botões estão traduzidos. Nomes de itens e raridades são iguais para todos","Menüler ve düğmeler çevrildi. Eşya ve nadirlik adları herkes için aynı kalır"],
+};
+const LANG_RE=/^([^\p{L}\p{N}]*)(.*?)([^\p{L}\p{N}]*)$/su;
+let langIdx=-1, langObs=null;
+function trText(n){ const v=n.nodeValue; if(!v||v.length>140) return; const m=LANG_RE.exec(v); if(!m||!m[2]) return; const t=I18N[m[2]]; if(t) n.nodeValue=m[1]+t[langIdx]+m[3]; }
+function trTree(root){ if(langIdx<0||!root) return;
+  if(root.nodeType===3){ trText(root); return; }
+  if(root.nodeType!==1 || root.closest&&root.closest("script,style,textarea,#chatLog,.toasts")) return;
+  const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT); let n; while(n=w.nextNode()) trText(n);
+  root.querySelectorAll&&root.querySelectorAll("input[placeholder]").forEach(i=>{ const t=I18N[i.placeholder]; if(t) i.placeholder=t[langIdx]; }); }
+function applyLang(){
+  const l=(U13&&S&&S.settings.lang)||"en"; langIdx=LANGS.indexOf(l); document.documentElement.lang=l;
+  if(langIdx<0||langObs) { if(langIdx>=0) trTree(document.body); return; }
+  trTree(document.body);
+  langObs=new MutationObserver(ms=>{ for(const m of ms){ if(m.type==="characterData") trText(m.target); else m.addedNodes.forEach(trTree); } });
+  langObs.observe(document.body,{childList:true,subtree:true,characterData:true});
+}
+$("sLang").addEventListener("change",e=>{ S.settings.lang=e.target.value; save(); cloudSave(true); setTimeout(()=>location.reload(),300); });   // reload so every text switches cleanly
+
+/* ================= Update 13: quests, mutations, titles, collection rewards, Christmas ================= */
+function questReady(){ if(!U13||!S||!lvOpen("daily")) return false; const q=G.questsFor(S,new Date()); return q.list.some(x=>!x.claimed&&G.questDone(x)); }
+let questDoneSeen=-1;
+function u13Tick(){
+  if(!S||!U13) return;
+  G.checkTitles(S).forEach(n=>{ toast(`<b>🏅 New title: ${esc(n)}</b><br>Pick it in Profile.`); sfx("win",4); });
+  G.checkCollTiers(S).forEach(t=>{ toast(`<b>📖 ${TIERS[t].n} collection complete!</b><br>+2% luck, a new profile picture and a new banner.`,t); sfx("win",6); confetti(160,[TIERS[t].c,"#fff","#ffe9a8"]); });
+  const q=G.questsFor(S,new Date()), n=q.list.filter(x=>!x.claimed&&G.questDone(x)).length;
+  if(questDoneSeen>=0 && n>questDoneSeen && lvOpen("daily")) toast(`<b>🎯 Quest done!</b> Claim it in Daily Rewards.`);
+  questDoneSeen=n; renderNav();
+}
+let u13T=0; function u13Soon(){ clearTimeout(u13T); u13T=setTimeout(u13Tick,300); }
+function renderQuests(){
+  const box=$("questBox"); if(!box) return; box.hidden=!U13; if(!U13) return;
+  const q=G.questsFor(S,new Date());
+  $("qList").innerHTML=q.list.map((x,i)=>{ const done=G.questDone(x), rw=G.QUEST_REWARD[i], pct=x.k==="tier"?(done?100:0):Math.min(100,x.p/x.n*100);
+    const prog=x.k==="tier"?(done?"Done!":"Not yet"):x.k==="sell"?"$"+G.fmtShort(x.p)+" / $"+G.fmtShort(x.n):x.p+" / "+x.n;
+    return `<div class="quest ${x.claimed?"claimed":done?"ready":""}"><div class="qTop"><b>${esc(G.questText(x))}</b><span class="muted">${prog}</span></div>
+      <div class="qBar"><i style="width:${pct}%"></i></div>
+      <div class="qBot"><span class="muted">Reward: +${rw.xp} XP, +${rw.free} free spins</span>${x.claimed?'<span class="qOk">✓ Claimed</span>':`<button class="btn sm ${done?"green":""}" data-q="${i}" ${done?"":"disabled"}>Claim</button>`}</div></div>`; }).join("");
+  const all=q.list.every(x=>x.claimed);
+  $("qBonus").innerHTML=all?"🎉 All 3 done today! You got 2x luck for 10 minutes.":"Finish all 3 for a bonus: <b>2x luck for 10 minutes</b>.";
+  const m=new Date(); m.setHours(24,0,0,0); $("qReset").textContent="New quests in "+cdText(m-Date.now());
+}
+document.addEventListener("click",e=>{ const b=e.target.closest("#qList [data-q]"); if(!b||!S) return;
+  const r=G.claimQuest(S,+b.dataset.q,Date.now()); if(!r) return;
+  gainXp(r.xp); sfx("win",4); confetti(90,["#2bd96b","#fff","#ffc53d"]); coinBurst(b);
+  toast(`<b>Quest claimed!</b> +${r.xp} XP, +${r.free} free spins`+(r.bonus?"<br><b>🎉 All 3 done: 2x luck for 10 minutes!</b>":""));
+  save(); renderTop(); renderDaily(); renderNav(); });
+setInterval(()=>{ if(view==="daily"&&S&&U13&&$("qReset")){ const m=new Date(); m.setHours(24,0,0,0); $("qReset").textContent="New quests in "+cdText(m-Date.now()); } },1000);
+
+function mutCard(it,e,q,val,mi){ const M=G.MUTATIONS[mi];
+  return `<div class="icard t${it.t} mutCard fx-${M.fx}" style="--mc:${M.c}">
+    <span class="qty">x${q}</span><span class="mutTag">✨ ${esc(M.n)} x${M.m}</span>
+    <button class="ic" data-info="${it.id}" aria-label="Item details"><span class="mutArt">${art(it)}</span></button>
+    <div class="nm">${esc(M.n)} ${esc(it.name)}</div>
+    <div class="row"><span class="tname">${TIERS[it.t].n}</span><b>${fmt(val)}</b></div>
+    <div class="acts"><button class="btn sm" data-msell="${it.id}:${mi}" ${e.lock?"disabled":""}>Sell 1</button></div></div>`; }
+function showMut(it,mi){ const M=G.MUTATIONS[mi];
+  const tag=document.createElement("div"); tag.className="mutPop fx-"+M.fx; tag.style.setProperty("--mc",M.c); tag.textContent="✨ "+M.n.toUpperCase()+" x"+M.m+"!"; $("slot").prepend(tag);
+  if(!fastAuto()) { sfx("win",Math.min(8,3+Math.floor(Math.log2(M.m)))); }
+  toast(`<b>✨ Mutation: ${esc(M.n)}!</b> ${esc(it.name)} is worth <b>x${M.m}</b> (${fmt(Math.round(it.price*M.m))})`,Math.min(27,it.t+2));
+  if(M.m>=10){ confetti(160,[M.c,"#fff","#ff00ff"]); shake(); }
+}
+
+/* ---------- Christmas event ---------- */
+function xmasPhase(){ const n=net.serverNowSync(); return n<G.XMAS_FROM?"soon":n<G.XMAS_TO?"live":"over"; }
+function dhms(ms){ const s=Math.max(0,Math.floor(ms/1000)), d=Math.floor(s/86400); return (d?d+"d ":"")+cdText(s%86400*1000); }
+let xmasLastRes=null;
+function renderXmas(){
+  if(!U13){ go("spin"); return; }
+  const ph=xmasPhase(), n=net.serverNowSync();
+  if(ph==="live" && !S.xmasSeen){ S.xmasSeen=true; save(); renderNav(); }
+  $("xmTime").innerHTML= ph==="soon" ? `Opens in <b class="xmCd">${dhms(G.XMAS_FROM-n)}</b>` : ph==="live" ? `Ends in <b class="xmCd">${dhms(G.XMAS_TO-n)}</b>` : `The Christmas event is over. See you next year! 🎄`;
+  $("xmSpin").disabled = ph!=="live";
+  $("xmSpin").textContent = ph==="soon" ? "🔒 Opens soon" : ph==="live" ? "SPIN (FREE) 🎁" : "Event over";
+  const got=G.XMAS_ITEMS.filter(i=>S.found[i.id]).length; $("xmN").textContent=got+" / "+G.XMAS_ITEMS.length;
+  $("xmItems").innerHTML=G.XMAS_ITEMS.map(it=>{ const k=S.found[it.id]||0; return `<button class="citem t${it.t} ${k?"":"unk"}" data-info="${it.id}">${art(it,!k)}<div class="n">${k?esc(it.name):"???"}</div><div class="muted">${TIERS[it.t].n}</div></button>`; }).join("");
+  if(!xmasLastRes) $("xmSlot").innerHTML=`<div class="xmIdle">🎁</div><div class="muted">Free spins, Common to <b class="t22"><span class="tname">Ibski</span></b>.<br>Almost half of the drops are December-only items!</div>`;
+}
+$("xmItems").addEventListener("click",e=>{ const b=e.target.closest("[data-info]"); if(b) itemInfo(+b.dataset.info); });
+$("xmSpin").addEventListener("click",()=>{
+  if(!S||xmasPhase()!=="live") return;
+  const r=G.xmasSpin(S,net.serverNowSync()); if(!r.ok) return;
+  const it=r.item, b=$("xmSpin"); b.disabled=true; setTimeout(()=>{ if(view==="xmas") b.disabled=xmasPhase()!=="live"; },G.XMAS_GAP);
+  xmasLastRes=r; sfx("win",it.t);
+  $("xmSlot").innerHTML=`<div class="xmRes t${it.t}">${art(it)}<div class="tierTag" style="--tc:${TIERS[it.t].c}">${TIERS[it.t].n.toUpperCase()}!</div><b>${esc(it.name)}</b><div class="muted">${oneIn((()=>{ const xs=G.XMAS_ITEMS.filter(x=>x.t===it.t).length; return it.xmas ? r.dist[it.t]*0.45/xs : r.dist[it.t]*(xs?0.55:1)*it.w; })())} · ${fmt(it.price)}${it.xmas?" · 🎄 December item":""}</div></div>`;
+  if(r.mut!=null){ const M=G.MUTATIONS[r.mut]; const tag=document.createElement("div"); tag.className="mutPop fx-"+M.fx; tag.style.setProperty("--mc",M.c); tag.textContent="✨ "+M.n.toUpperCase()+" x"+M.m+"!"; $("xmSlot").prepend(tag); toast(`<b>✨ Mutation: ${esc(M.n)}!</b> ${esc(it.name)} is worth <b>x${M.m}</b>`); }
+  gainXp(1+(S.found[it.id]===1?10:0));
+  if(it.t>=4){ confetti(it.t>=8?220:110,[TIERS[it.t].c,"#fff","#ff3b3b","#2bd96b"]); toast(`<b>🎄 ${TIERS[it.t].n}!</b> ${esc(it.name)}`,it.t); }
+  if(it.t>=8) shake();
+  G.checkAch(S).forEach(a=>toast(`<b>Achievement: ${esc(a.name)}</b><br>${rwText(a.rw)}`)); G.checkCollection(S);
+  save(); renderTop(); renderXmas(); maybeAnnounce(it,r.dist);
+});
+setInterval(()=>{ if(view==="xmas"&&S&&U13){ const ph=xmasPhase(), n=net.serverNowSync(); const el=$("xmTime"); if(el&&ph!=="over") el.querySelector(".xmCd")&&(el.querySelector(".xmCd").textContent=dhms((ph==="soon"?G.XMAS_FROM:G.XMAS_TO)-n)); if(ph==="live"&&$("xmSpin").textContent.startsWith("🔒")) renderXmas(); } },1000);
+
+function renderDaily(){ renderQuests();
   const st=G.dailyState(S,new Date(net.serverNowSync()));
   $("dTxt").textContent=`Streak: ${S.daily.streak} day${S.daily.streak===1?"":"s"}. `+(st.canClaim?"Today's reward is ready!":"Come back tomorrow for Day "+(st.day+1)+".");
   $("days").innerHTML=DAILY.map((d,i)=>`<div class="day ${i<st.day?"done":""} ${i===st.day&&st.canClaim?"now":""}"><b>Day ${i+1}</b><span>${esc(d.txt)}</span>${i<st.day?'<span class="muted">Claimed</span>':""}</div>`).join("");
@@ -730,16 +945,17 @@ const BANNERS=[
   {n:"Ibski Mountain",css:"linear-gradient(160deg,transparent 55%,#fff 55.5%,#dff4ff 70%),linear-gradient(200deg,transparent 50%,#eaf8ff 50.5%),linear-gradient(180deg,#bfe9ff,#3a6ea5)",need:22},
   {n:"MIESKOOOOO!!!!",css:"linear-gradient(90deg,#ff00ff,#00e5ff,#ffe600,#ff0080,#ff00ff)",need:27},
 ];
+TIERS.forEach((t,ti)=>BANNERS.push({n:t.n+" Collector",css:`linear-gradient(120deg,#0d0620 0%,#0d0620 30%,${t.c} 30%,${t.c} 34%,#0d0620 34%,#0d0620 42%,${t.c} 100%)`,coll:ti}));   // Update 13: one per rarity
 const bnCss=i=>(BANNERS[i]&&BANNERS[i].css)||"";
 function renderProfile(){
   const myId=net.myUid(), mp=picOf(myId)||{};
   $("pBanner").style.background=safeImg(mp.banner)?`center/cover url(${mp.banner})`:bnCss(S.banner||0); $("pBanner").classList.toggle("has",safeImg(mp.banner)||!!bnCss(S.banner||0));
   $("pAv").innerHTML=pfpHTML(myId,S.avatar,120); $("picTools").hidden=!G.FEATURES.u11||SAFE; $("pNick").textContent=S.nick; $("pTitle").textContent=S.title;
   $("pTitleSel").innerHTML=S.titles.map(t=>`<option ${t===S.title?"selected":""}>${esc(t)}</option>`).join("");
-  $("pAvs").innerHTML=Array.from({length:AV_COUNT},(_,i)=>{ const lock=avNeed(i)>0 && S.stats.best<avNeed(i);
-    return `<button data-av="${i}" aria-pressed="${S.avatar===i}" aria-label="Avatar ${i+1}" class="${lock?"locked":""}" title="${lock?"Find a "+TIERS[avNeed(i)].n+" item to unlock":""}">${avatar(i,44)}</button>`; }).join("");
-  $("pBns").innerHTML=BANNERS.map((b,i)=>{ const lock=(b.need||0)>0 && S.stats.best<b.need;
-    return `<button data-bn="${i}" aria-pressed="${(S.banner||0)===i}" class="${lock?"locked":""}" style="background:${b.css||"var(--panel2)"}" title="${lock?"Find a "+TIERS[b.need].n+" item to unlock":b.n}">${esc(b.n)}</button>`; }).join("");
+  $("pAvs").innerHTML=Array.from({length:AV_COUNT+(U13?TIERS.length:0)},(_,i)=>{ const ct=avColl(i); const lock=ct>=0 ? !(S.collTiers||[]).includes(ct) : avNeed(i)>0 && S.stats.best<avNeed(i);
+    return `<button data-av="${i}" aria-pressed="${S.avatar===i}" aria-label="Avatar ${i+1}" class="${lock?"locked":""}" title="${lock?(ct>=0?"Find every "+TIERS[ct].n+" item (Collection) to unlock":"Find a "+TIERS[avNeed(i)].n+" item to unlock"):""}">${avatar(i,44)}</button>`; }).join("");
+  $("pBns").innerHTML=BANNERS.map((b,i)=>{ if(b.coll!=null&&!U13) return ""; const lock=b.coll!=null ? !(S.collTiers||[]).includes(b.coll) : (b.need||0)>0 && S.stats.best<b.need;
+    return `<button data-bn="${i}" aria-pressed="${(S.banner||0)===i}" class="${lock?"locked":""}" style="background:${b.css||"var(--panel2)"}" title="${lock?(b.coll!=null?"Find every "+TIERS[b.coll].n+" item (Collection) to unlock":"Find a "+TIERS[b.need].n+" item to unlock"):b.n}">${esc(b.n)}</button>`; }).join("");
   const best=S.stats.bestId>=0?ITEMS[S.stats.bestId]:null;
   const kv=[["Money",fmt(S.money)],["Total earned",fmt(S.stats.earned)],["Total spins",S.stats.spins.toLocaleString("en-US")],["Items sold",S.stats.sold.toLocaleString("en-US")],
     ["Rarest item",best?`<span class="tname t${best.t}">${esc(best.name)}</span>`:"None"],["Rebirths",S.rebirths],["Achievements",ACH.filter(a=>S.ach[a[0]]).length+" / "+ACH.length],
@@ -966,7 +1182,7 @@ function boot(){
   if(sleeping){ $("sleepBar").hidden=false; $("sleepBar").innerHTML=sleepMsg(); }
   if(SAFE && !S.settings.cgAnn){ S.settings.cgAnn=true; if(!isOwnerNick(S.nick)) S.settings.annShow=TIERS.map((_,t)=>t).slice(4).map(()=>false); save(); }
   const tr=G.turboRefund(S); if(tr>0){ save(); setTimeout(()=>toast("<b>⚡ Turbo IV to X were removed</b> (too laggy). Turbo III is the max now, and you got "+fmt(tr)+" back!"),1500); }
-  applySettings(); startOnline(); checkRules(); cgGameplayStart(); setTimeout(()=>syncCgNick(),1500);
+  applySettings(); applyLang(); startOnline(); checkRules(); cgGameplayStart(); setTimeout(()=>syncCgNick(),1500);
   const h=location.hash.slice(1); view=VIEWS.some(v=>v[0]===h)?h:"spin";
   renderTop(); go(view);
 }
@@ -1331,6 +1547,8 @@ const lbCache={};
 $("sAnn").addEventListener("change",e=>{ S.settings.annSound=e.target.checked; save(); });
 $("sTrade").addEventListener("change",e=>{ S.settings.tradeFrom=e.target.value; save(); publishNow(); });
 function renderAccount(){
+  $("sLangPanel").hidden=!U13; if(U13) $("sLang").value=S.settings.lang||"en";
+  if(CG&&U13) $("sAccPanel").hidden=true;   // CrazyGames saves for us: Languages replaces Account and login there
   if(CG) $("sLinkRow").style.display="none";
   if(SAFE){ const r=$("sAnnShow").closest(".set"); if(r) r.style.display="none"; }
   $("sAnn").checked=S.settings.annSound; $("sTrade").value=S.settings.tradeFrom;
@@ -1979,8 +2197,11 @@ const earlyAccess=()=>!!S && EARLY_ACCESS.includes(String(S.nick||"").toLowerCas
 const newLive=()=>!!net && net.serverNowSync()>=NEW_AT;
 const U11_AT=Date.UTC(2026,11,9,8,50,0);   // 09:50 Stockholm time on Dec 9
 const u11Live=()=>!!net && net.serverNowSync()>=U11_AT;
-function liveVersion(){ return u11Live()?11:newLive()?10:reportsLive()?9:8; }
+const xmasStarted=()=>!!net && net.serverNowSync()>=G.XMAS_FROM;
+function liveVersion(){ return (U13&&xmasStarted())?12:u11Live()?11:newLive()?10:reportsLive()?9:8; }
 const UPDATES=[
+  {v:12,u13:true,label:"🎄 Christmas Event",date:"Dec 18, 2026",items:[["N","The Christmas event is LIVE! Open the 🎄 Christmas tab: a free Christmas Machine with Common to Ibski"],["N","17 December-only items, from Candy Cane to Ibski Christmas Skis. They're gone after New Year!"]]},
+  {v:11,u13:true,label:"Update 13 · Early Access",date:"Dec 14, 2026",items:[["N","EARLY ACCESS: the school version gets new updates first!"],["N","Daily Quests (Daily Rewards tab): 3 new quests every day. Rewards: XP and free spins, and finish all 3 for 2x luck for 10 minutes"],["N","56 Mutations! Every spin has a 1 in 40 chance to give a mutated item, from Shiny (x1.5 value) to MIESKOOOOO!!!! (x100). Sell All never sells them"],["N","See every mutation you found in the Collection tab, and filter your inventory by ✨ Mutated"],["N","Collection rewards: find every item of a rarity to get +2% luck, a new profile picture and a new banner"],["N","29 new titles, like Ibski Hunter, Mutation Master, Quest Hero and Too Rich"],["N","Languages in Settings: English, Svenska, Español, Deutsch, Français, Português and Türkçe"],["N","🎄 Christmas event countdown! The event opens Friday Dec 18 at 17:00"]]},
   {v:11,label:"Update 12 · RNG Simulator 2.0",date:"Dec 13, 2026",items:[["N","CrazyGames: no nickname screen anymore. You get your CrazyGames username (or a Player name if you play as a guest)"],["N","Playing as a guest and then logging in on CrazyGames? Your Player name changes to your CrazyGames username"],["B","On tall or narrow screens the MIESKOOOOO!!!! title was cut off at the sides"],["N","School version: you keep all your old progress (no fresh start there), safe mode is on, and everyone gets the new tutorial once"],["N","Profile is never locked"],["B","Opening Profile before your first spin gave an error"],["N","Reset All Progress in Settings (Danger Zone), with a big warning and a 3 second wait"],["N","Locked tabs now show with a 🔒. Click one to see which level unlocks it. Leaderboards are never locked"],["R","FRESH START: everyone's progress was reset one time for 2.0 (your nickname is still yours). The leaderboards start over too"],["N","Anti-Level-Stop in Settings: no big LEVEL UP screen, just a small message"],["N","LEVELS! Get XP by spinning, selling, daily rewards, playing, finding new items and achievements"],["N","New players start simple: tabs unlock one by one as you level up, with a short explanation for each one"],["N","A goal bar that always shows what to do next"],["N","Spins feel better: they build up, and good items get a big rarity label"],["N","Machine lights, flying coins when you sell, and a new easier tutorial"],["N","Less text everywhere. Auto Spin settings and Odds are now folded up"],["N","Players from before levels start at Level 15, so they keep all their tabs"]]},
   {v:11,label:"Update 11.4",date:"Dec 11, 2026",items:[["N","When the server is full, a \"Server sleeping\" message shows, and Trade, Friends and Leaderboards get a lock until it wakes up. Everything else keeps working"],["N","The CrazyGames mute button now mutes all game sound"]]},
   {v:11,label:"Update 11.3",date:"Dec 11, 2026",items:[["N","Impossible and better always get the big black reveal screen again (turn on Anti-Stop if you don't want big screens)"],["B","The big reveal screen was crooked in fullscreen when the screen shook"],["N","Soda Shop! Buy sodas for extra luck (up to 25x). The shop restocks every 5 minutes and everyone gets the same stock. Can you catch the MIESKOOOOO!!!! Soda?"],["N","17 new avatars (some unlock when you find a rarity, like Ibski ⛷️ and MIESKOOOOO!!!!)"],["N","14 banners for your profile (Gold, Holy, ABTINIUM, Ibski Mountain and MIESKOOOOO!!!! need a rarity to unlock)"],["B","Very rich players stopped showing up on the leaderboards"]]},
@@ -2012,8 +2233,7 @@ const UPCOMINGS=[
   {v:9,name:"REPORT SYSTEM",desc:"Report players from their profile. Owners get a Report Tab.",at:REPORTS_AT,comp:1000,auto:true},
   {v:10,name:"EDE!!!!, HOLY, CRAFTER & 50 MACHINES",desc:"Two new rarities better than Undiscovered, the Crafter, 50 new machines, new item shapes and the Co-Owner Panel.",at:NEW_AT,comp:1000,auto:true},
   {v:11,name:"PETS, CHAT, 5 RARITIES & 500 MACHINES",desc:"Spin Pets, Global Chat, custom profile pictures, Cosmic to ABTINIUM, 500 machines, better rebirths, the return of pity and Turbo Auto Spin.",at:U11_AT,comp:1000,auto:true},
-  // No exact time: any time on Saturday or Sunday. Countdown to Saturday, then "any moment" until Monday 00:00 (Swedish time).
-  {v:12,name:"RNG SIMULATOR ON CRAZYGAMES",desc:"The game is being sent to CrazyGames! CrazyGames checks every game first, so it can take a few days before it shows up there.",from:Date.UTC(2026,11,11,23,0,0),at:Date.UTC(2026,11,13,23,0,0),comp:1000,weekend:true},
+  {v:12,name:"🎄 CHRISTMAS EVENT",desc:"A free Christmas Machine with Common to Ibski and 17 December-only items. Opens Friday Dec 18 at 17:00 and lasts until New Year!",at:G.XMAS_FROM,comp:1000,auto:true},
 ];
 let UPCOMING=null;
 function pickUpcoming(){ GAME_VERSION=liveVersion(); UPCOMING=CG?null:(UPCOMINGS.find(u=>u.v>GAME_VERSION)||null); }   // CrazyGames version: no countdown
@@ -2049,7 +2269,7 @@ function renderUpNext(){
 let lastLive=null;
 function renderUpdates(){
   renderUpNext();
-  $("upLog").innerHTML=UPDATES.filter(u=>u.v<=GAME_VERSION).map((u,i)=>`<div class="uv"><h3>${esc(u.label||"Update "+u.v)}${i===0?' <span class="tagN">NEWEST</span>':""}<small>${esc(u.date)}</small></h3><ul>${u.items.map(([t,x])=>`<li><span class="${t==="B"?"tagB":t==="R"?"tagR":"tagN"}">${t==="B"?"BUG FIXED":t==="R"?"REMOVED":"NEW"}</span>${esc(x)}</li>`).join("")}</ul></div>`).join("");
+  $("upLog").innerHTML=UPDATES.filter(u=>u.v<=GAME_VERSION&&(!u.u13||U13)).map((u,i)=>`<div class="uv"><h3>${esc(u.label||"Update "+u.v)}${i===0?' <span class="tagN">NEWEST</span>':""}<small>${esc(u.date)}</small></h3><ul>${u.items.map(([t,x])=>`<li><span class="${t==="B"?"tagB":t==="R"?"tagR":"tagN"}">${t==="B"?"BUG FIXED":t==="R"?"REMOVED":"NEW"}</span>${esc(x)}</li>`).join("")}</ul></div>`).join("");
   if(S && (S.seenVer||0)<GAME_VERSION){ S.seenVer=GAME_VERSION; save(); renderNav(); }
 }
 setInterval(()=>{ if(!net||!S) return; checkDelay();
@@ -2130,7 +2350,7 @@ function cgGameplayStart(){ try{ if(CGSDK) CGSDK.game.gameplayStart(); }catch(e)
     document.querySelector("#loading .ring").hidden=true; return;
   }
   try{
-    net=await import(MOCK?"./net-mock.js?v=51":"./net-firebase.js?v=51");
+    net=await import(MOCK?"./net-mock.js?v=52":"./net-firebase.js?v=52");
     if(CG && (!MOCK || new URLSearchParams(location.search).has("cgtest"))){ $("loadMsg").textContent="Connecting to CrazyGames…"; await cgInit(); }
     $("loadMsg").textContent="Signing in…";
     ME=await within(net.init(),15000,null);

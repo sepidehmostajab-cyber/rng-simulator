@@ -127,6 +127,17 @@ const OLD_TIER_COUNT = 10;   // tiers 0-9 keep their items and ids forever
     const fs=[0.8,1.2,1.0].slice(0,list.length), Z=fs.reduce((a,f)=>a+1/f,0), c=Z/fs.length;
     list.forEach(([nm,shape,hue,desc],i)=>ITEMS.push({id:ITEMS.length,t,name:nm,shape,hue,desc,w:(1/fs[i])/Z,price:Math.round(TIERS[t].v*fs[i]*c),ex:false,v2:true}));
   }
+  // Update 13: December-only items. Only the Christmas Machine drops them.
+  [[0,"Candy Cane","feather",355,"Peppermint flavor. Don't lick the screen."],[0,"Snowball","orb",200,"Perfect for throwing at your friends."],
+   [1,"Gingerbread Heart","heart",28,"Smells like cookies."],[1,"Christmas Bell","ring",48,"Jingle jingle."],
+   [2,"Mistletoe","feather",120,"Who's standing under it?"],[2,"Hot Cocoa","potion",25,"With extra marshmallows."],
+   [3,"Present Box","cube",350,"What's inside? Nobody knows."],[3,"Christmas Ornament","orb",0,"Shiny and round."],
+   [4,"Reindeer Bell","coin",45,"Rudolph lost it."],[5,"Santa's Hat","crown",0,"Still warm."],
+   [6,"Golden Star Topper","star",48,"Sits on top of the tree."],[7,"Snow Globe","crystal",195,"A tiny winter inside."],
+   [8,"North Pole Key","key",190,"Opens Santa's workshop."],[9,"Frozen Fireplace Flame","flame",200,"Cold fire. Somehow."],
+   [11,"Angel Tree Topper","feather",50,"It glows on Christmas Eve."],[15,"Santa's Sleigh Trophy","trophy",0,"Fastest delivery in the world."],
+   [22,"Ibski Christmas Skis","ski",120,"Ski down from the North Pole. ⛷️🎄"]]
+    .forEach(([t,nm,shape,hue,desc])=>ITEMS.push({id:ITEMS.length,t,name:nm,shape,hue,desc:desc+" (December only)",w:0,price:Math.round(TIERS[t].v*1.3),ex:true,xmas:true}));
 })();
 const BY_TIER = TIERS.map((_,t)=>ITEMS.filter(i=>i.t===t && !i.ex));
 const DAILY_EX = ["Weekly Star","Calendar Crown","Sunday Sun","Loyal Heart"].map(n=>ITEMS.find(i=>i.name===n).id);
@@ -161,7 +172,7 @@ function tierDist(luck){
   return P;
 }
 /* Update 10 release switch (set by the online layer: on at release time, and always for owners) */
-const FEATURES = {newTiers:true, u11:true};
+const FEATURES = {newTiers:true, u11:true, u13:false};
 function setFeatures(f){ Object.assign(FEATURES,f); }
 const maxRollTier = ()=> FEATURES.u11 ? TIERS.length-1 : FEATURES.newTiers ? 11 : 9;
 function machineDist(m, luck){
@@ -240,7 +251,7 @@ function newState(nick){
 }
 function baseOdds(id){ const it=ITEMS[id]; if(!it) return 0; const d=tierDist(1)[it.t]; return it.ex? 1/d : 1/(d*it.w); }
 function rebirthCost(n){ return 1e6*Math.pow(5,n); }
-function collectionPct(s){ const all=ITEMS.length; return Object.keys(s.found).length/all; }
+function collectionPct(s){ const all=ITEMS.filter(i=>!i.xmas).length; return Object.keys(s.found).filter(k=>ITEMS[+k]&&!ITEMS[+k].xmas).length/all; }   // December items don't count
 const COLL_MILESTONES = [[.1,"+5% luck"],[.25,"+5% luck"],[.5,"+10% luck"],[.75,"+10% luck"],[1,"+25% luck"]];
 const COLL_BONUS = [.05,.05,.10,.10,.25];
 function collBonus(s){ let b=0; s.collRewards.forEach(i=>b+=COLL_BONUS[i]); return b; }
@@ -251,7 +262,7 @@ function setWorld(w){ WORLD.luck=w.luck||1; WORLD.free=!!w.free; WORLD.money=w.m
 function fx(s){ return s.adminFx||{}; }
 const rbLuck = ()=> FEATURES.u11 ? 1.0 : REBIRTH_LUCK;          // Update 11: +100% luck per rebirth (was +50%)
 const rbMoney = s=> FEATURES.u11 ? 1+0.25*s.rebirths : 1;         // Update 11: +25% sell money per rebirth
-function luckBonus(s,now){ return (1+rbLuck()*s.rebirths)*(1+collBonus(s))*boostMult(s,now)*WORLD.luck*(fx(s).luck||1)*petLuck(s)*sodaMult(s,now); }
+function luckBonus(s,now){ return (1+rbLuck()*s.rebirths)*(1+collBonus(s))*(1+COLL_TIER_LUCK*((s.collTiers||[]).length))*boostMult(s,now)*WORLD.luck*(fx(s).luck||1)*petLuck(s)*sodaMult(s,now); }
 
 /* ---------- 2.0 fresh start ----------
    Update 12 (RNG Simulator 2.0) resets everyone's progress ONE time. Saves from before have no "wipe" value (or an older one).
@@ -292,7 +303,7 @@ const unlockLevel = k => { const u=LEVEL_UNLOCKS.find(x=>x.k===k); return u?u.lv
 const isUnlocked = (s,k) => xpLevel(s.xp).level >= unlockLevel(k);
 // Old saves from before levels: give them Level 15 so they keep every tab they already had
 function fixLevels(s){ if(s.xp==null){ s.xp = (s.stats&&s.stats.spins>0) ? xpTotalFor(15) : 0; return true; } return false; }
-function addXp(s,n){ const before=xpLevel(s.xp).level; s.xp=(s.xp||0)+Math.max(0,Math.round(n)); const after=xpLevel(s.xp).level;
+function addXp(s,n){ const before=xpLevel(s.xp).level; s.xp=(s.xp||0)+Math.max(0,Math.round(n)); const after=xpLevel(s.xp).level; if(n>0) questEvent(s,"xp",Math.round(n));
   const unlocked=LEVEL_UNLOCKS.filter(u=>u.lv>before && u.lv<=after); return {up:after>before, from:before, to:after, unlocked}; }
 
 /* ---------- Soda Shop (Update 11.3) ----------
@@ -329,7 +340,7 @@ function buySoda(s,id,win){
 }
 function drinkSoda(s,id,now){
   if(!s.sodaInv||!(s.sodaInv[id]>0)) return {ok:false};
-  s.sodaInv[id]--; s.sodas=s.sodas||{}; s.sodas[id]=Math.max(now,s.sodas[id]||0)+sodaById(id).sec*1000; return {ok:true};
+  s.sodaInv[id]--; s.sodasDrunk=(s.sodasDrunk||0)+1; questEvent(s,"soda",1); s.sodas=s.sodas||{}; s.sodas[id]=Math.max(now,s.sodas[id]||0)+sodaById(id).sec*1000; return {ok:true};
 }
 function sodaMult(s,now){ let m=1; if(s.sodas) for(const id in s.sodas){ if(s.sodas[id]>now){ const d=sodaById(id); if(d&&d.mult>m) m=d.mult; } } return m; }
 function effLuck(s,m,now){ return MACHINES[m].luck*luckBonus(s,now); }
@@ -382,26 +393,31 @@ function spin(s, now, opts){
   s.stats.spins++;
   if(M.luck<=2 && dist[t]*it.w<=1e-4) s.ach_lucky=true;
   addItem(s,it.id,now);
+  const mut=rollMutation(s,it.id); questSpin(s,it,mut,!!opts.autoSell);
   let autoSold=false, full=false;
   const k=String(it.id);
   if(invCount(s)>capacity(s) && !s.inv[k].lock){ full=true; }
-  if((opts.autoSell && s.auto.sell[t] && !s.inv[k].lock && !s.inv[k].fav) || full){ sell(s,it.id,1); autoSold=true; }
-  return {ok:true, item:it, tier:t, cost, usedFree, autoSold, full, guaranteed: typeof pityHit!=="undefined" && pityHit};
+  if((opts.autoSell && s.auto.sell[t] && !s.inv[k].lock && !s.inv[k].fav && mut==null) || full){ sell(s,it.id,1); autoSold=true; }   // mutated items are never auto-sold
+  return {ok:true, item:it, tier:t, cost, usedFree, autoSold, full, mut, guaranteed: typeof pityHit!=="undefined" && pityHit};
 }
-function sell(s,id,qty){
+function sell(s,id,qty,mutIdx){
   const k=String(id), e=s.inv[k]; if(!e || e.lock) return 0;
-  qty=Math.min(qty,e.q); if(qty<=0) return 0;
-  const gain=Math.round(ITEMS[id].price*qty*WORLD.money*rbMoney(s)*petMoney(s));
+  let units;   // normal ones are sold first, so mutated ones are kept as long as possible
+  if(mutIdx!=null){ qty=Math.min(qty,(e.m&&e.m[mutIdx])||0); if(qty<=0) return 0; units=qty*MUTATIONS[mutIdx].m; e.m[mutIdx]-=qty; if(!e.m[mutIdx]) delete e.m[mutIdx]; }
+  else{ qty=Math.min(qty,e.q); if(qty<=0) return 0; const normal=e.q-mutSum(e); units=Math.min(qty,normal); let left=qty-units;
+    if(left>0){ for(const i of Object.keys(e.m||{}).map(Number).sort((a,b)=>MUTATIONS[a].m-MUTATIONS[b].m)){ const n=Math.min(left,e.m[i]); units+=n*MUTATIONS[i].m; e.m[i]-=n; if(!e.m[i]) delete e.m[i]; left-=n; if(!left) break; } } }
+  const gain=Math.round(ITEMS[id].price*units*WORLD.money*rbMoney(s)*petMoney(s));
   e.q-=qty; if(e.q<=0) delete s.inv[k];
+  questEvent(s,"sell",gain);
   s.money+=gain; s.stats.earned+=gain; s.stats.sold+=qty;
   return gain;
 }
 function sellAll(s, filterFn){
   let gain=0;
-  for(const k of Object.keys(s.inv)){ const e=s.inv[k]; if(e.lock||e.fav) continue; if(filterFn && !filterFn(ITEMS[+k])) continue; gain+=sell(s,+k,e.q); }
+  for(const k of Object.keys(s.inv)){ const e=s.inv[k]; if(e.lock||e.fav) continue; if(filterFn && !filterFn(ITEMS[+k])) continue; const n=e.q-mutSum(e); if(n>0) gain+=sell(s,+k,n); }   // Sell All keeps mutated items
   return gain;
 }
-function invValue(s){ let v=0; for(const k in s.inv) v+=ITEMS[+k].price*s.inv[k].q; return v; }
+function invValue(s){ let v=0; for(const k in s.inv){ const e=s.inv[k]; let u=e.q-mutSum(e); for(const i in (e.m||{})) u+=e.m[i]*MUTATIONS[i].m; v+=ITEMS[+k].price*u; } return v; }
 const machineOpen = m => m<50 || (m<100 && FEATURES.newTiers) || FEATURES.u11;
 function unlockMachine(s,m){
   const M=MACHINES[m]; if(!M||!machineOpen(m)) return {ok:false,reason:"soon"};
@@ -452,8 +468,118 @@ function claimDaily(s,date){
   const st=dailyState(s,date); if(!st.canClaim) return {ok:false};
   if(st.broken){ s.daily.day=0; s.daily.streak=0; }
   const d=s.daily.day; DAILY[d].give(s,date.getTime());
-  s.daily.last=dayKey(date); s.daily.day=(d+1)%7; s.daily.streak++;
+  s.daily.last=dayKey(date); s.daily.day=(d+1)%7; s.daily.streak++; questEvent(s,"daily",1);
   return {ok:true, day:d};
+}
+
+
+/* ================= Update 13 (early access) ================= */
+/* ---------- Mutations: 1 in 40 spins, the item gets a mutation that makes it worth more ---------- */
+// [name, value multiplier, color, effect]
+const MUTATIONS=[["Shiny",1.5,"#fff7b0","glow"],["Sparkly",1.5,"#ffe1fb","glow"],["Glossy",1.6,"#e8f6ff","glow"],["Dusty",1.6,"#c9b48a","dull"],["Mossy",1.7,"#5fd16b","glow"],
+ ["Sandy",1.7,"#f2d17a","dull"],["Bubbly",1.8,"#8fe9ff","glow"],["Silver",1.8,"#d9e2ea","metal"],["Rusty",1.9,"#c0612b","dull"],["Frozen",2,"#9fe6ff","frost"],
+ ["Golden",2,"#ffd23f","gold"],["Burning",2,"#ff6a1f","fire"],["Wet",2,"#3fa8ff","glow"],["Muddy",2.1,"#7a5532","dull"],["Electric",2.2,"#fff23b","zap"],
+ ["Toxic",2.2,"#7dff3b","glow"],["Windy",2.3,"#d4fff6","glow"],["Candy",2.4,"#ff7ad1","glow"],["Frosty",2.5,"#c8f2ff","frost"],["Neon",2.5,"#ff3df2","glow"],
+ ["Pixel",2.5,"#55ff99","glitch"],["Ghostly",2.6,"#d0d6ff","ghost"],["Bouncy",2.7,"#ff9a3b","bounce"],["Cursed",2.8,"#9b30ff","dark"],["Spooky",3,"#ff8c1a","dark"],
+ ["Lucky",3,"#2bd96b","glow"],["Crystal",3,"#a8f0ff","metal"],["Shadow",3,"#6a5acd","dark"],["Magma",3.2,"#ff3d00","fire"],["Stormy",3.3,"#7fa6ff","zap"],
+ ["Starry",3.5,"#fff","glow"],["Diamond",3.5,"#b9f2ff","metal"],["Rainbow",4,"#ff00ff","rainbow"],["Glitched",4,"#00ffd5","glitch"],["Holy",4.5,"#fff4c2","gold"],
+ ["Void",5,"#3a0066","dark"],["Cosmic",5,"#b26bff","rainbow"],["Plasma",5.5,"#ff4fd8","zap"],["Ancient",6,"#d8b26e","dull"],["Royal",6,"#ffcf3f","gold"],
+ ["Christmas",6,"#ff3b3b","glow"],["Nuclear",7,"#b6ff00","zap"],["Galactic",7.5,"#7a5cff","rainbow"],["Inverted",8,"#ffffff","invert"],["Celestial",9,"#9ad7ff","gold"],
+ ["Quantum",10,"#00e5ff","glitch"],["Abyssal",11,"#001a66","dark"],["Eternal",12,"#ffb347","fire"],["Prismatic",13,"#ffffff","rainbow"],["Infinity",15,"#c86bff","rainbow"],
+ ["Omega",18,"#e0e0e0","metal"],["GODLY",20,"#ffd700","gold"],["ABTINIUM",25,"#00ffa3","glow"],["Ibski",30,"#bfe9ff","frost"],["Supreme",40,"#ff2d55","fire"],
+ ["MIESKOOOOO!!!!",100,"#ff00ff","rainbow"]].map(([n,m,c,fx],i)=>({i,n,m,c,fx,w:1/Math.pow(m,2.2)}));
+const MUT_CHANCE=1/40;
+const MUT_W=MUTATIONS.reduce((a,x)=>a+x.w,0);
+function mutSum(e){ let n=0; if(e&&e.m) for(const i in e.m) n+=e.m[i]; return n; }
+function mutTrim(s){ for(const k in s.inv){ const e=s.inv[k]; let over=mutSum(e)-e.q; if(over<=0) continue;   // after trades and crafting: never more mutated than you have
+  for(const i of Object.keys(e.m).map(Number).sort((a,b)=>MUTATIONS[a].m-MUTATIONS[b].m)){ const n=Math.min(over,e.m[i]); e.m[i]-=n; if(!e.m[i]) delete e.m[i]; over-=n; if(!over) break; } } }
+function mutOdds(i){ return MUT_CHANCE*MUTATIONS[i].w/MUT_W; }
+function rollMutation(s,id){
+  if(!FEATURES.u13 || rand()>=MUT_CHANCE) return null;
+  let x=rand()*MUT_W, pick=MUTATIONS.length-1; for(const m of MUTATIONS){ x-=m.w; if(x<0){ pick=m.i; break; } }
+  const e=s.inv[String(id)]; e.m=e.m||{}; e.m[pick]=(e.m[pick]||0)+1;
+  s.mutFound=s.mutFound||{}; s.mutFound[pick]=(s.mutFound[pick]||0)+1;
+  return pick;
+}
+
+/* ---------- Daily Quests: 3 a day, the same kinds for everyone, goals fit your progress ---------- */
+const QUEST_KINDS=[
+  {k:"spin",  txt:n=>`Spin ${n} times`,                 n:s=>[50,100,200]},
+  {k:"tier",  txt:(n)=>`Find a ${TIERS[n].n} item or better`, n:s=>{ const b=Math.max(2,s.stats.best); return [Math.max(2,b-3),Math.max(2,b-2),Math.max(3,b-1)]; }},
+  {k:"sell",  txt:n=>`Sell items for $${fmtShort(n)}`,  n:s=>{ const p=Math.max(100,bestOpenPrice(s)); return [p*10,p*25,p*60].map(niceRound); }},
+  {k:"newitem",txt:n=>`Find ${n} new item${n>1?"s":""}`, n:s=>[1,2,3]},
+  {k:"mut",   txt:n=>`Get ${n} mutated item${n>1?"s":""}`, n:s=>[1,2,3]},
+  {k:"xp",    txt:n=>`Earn ${n} XP`,                    n:s=>[40,80,150]},
+  {k:"auto",  txt:n=>`Do ${n} spins with Auto Spin`,    n:s=>[30,75,150], need:"auto"},
+  {k:"soda",  txt:n=>`Drink ${n} soda${n>1?"s":""}`,    n:s=>[1,1,2], need:"shop"},
+  {k:"daily", txt:n=>`Claim your daily reward`,         n:s=>[1,1,1], need:"daily"},
+];
+const QUEST_REWARD=[{xp:30,free:5},{xp:60,free:10},{xp:120,free:20}];
+function fmtShort(n){ const u=["","K","M","B","T","Qa","Qi","Sx","Sp","Oc","No","Dc"]; let i=0; while(n>=1000&&i<u.length-1){ n/=1000; i++; } return (n<10&&i?n.toFixed(1):Math.round(n))+u[i]; }
+function questsFor(s,date){
+  const day=dayKey(date);
+  if(s.quests && s.quests.day===day) return s.quests;
+  let seed=0; for(const ch of day) seed=seed*31+ch.charCodeAt(0)|0;
+  const r=seeded(seed), pool=QUEST_KINDS.slice(), list=[];
+  while(list.length<3 && pool.length){ const q=pool.splice(Math.floor(r()*pool.length),1)[0];
+    const kind=(q.need && !isUnlocked(s,q.need)) ? QUEST_KINDS[0] : q;    // locked tab? then a spin quest instead
+    if(list.some(x=>x.k===kind.k)) continue;
+    list.push({k:kind.k, n:kind.n(s)[list.length], p:0, claimed:false}); }
+  while(list.length<3) list.push({k:"spin",n:[50,100,200][list.length],p:0,claimed:false});
+  s.quests={day,list,bonus:false}; return s.quests;
+}
+function questText(q){ const k=QUEST_KINDS.find(x=>x.k===q.k); return k?k.txt(q.n):q.k; }
+function questDone(q){ return q.k==="tier" ? q.p>=1 : q.p>=q.n; }
+function questSpin(s,it,mut,auto){ if(!FEATURES.u13) return; questEvent(s,"spin",1); questEvent(s,"tier",it.t); if(s.found[it.id]===1) questEvent(s,"newitem",1); if(mut!=null) questEvent(s,"mut",1); if(auto) questEvent(s,"auto",1); }
+function questEvent(s,k,amt){   // something happened: spin, tier (amt = tier), sell (amt = money), newitem, mut, xp, auto, soda, daily
+  if(!FEATURES.u13 || !s.stats) return false; questsFor(s,new Date()); let ch=false;
+  for(const q of s.quests.list){ if(q.k!==k || q.claimed || questDone(q)) continue;
+    if(k==="tier"){ if(amt>=q.n){ q.p=1; ch=true; } } else { q.p=Math.min(q.n,q.p+(amt||1)); ch=true; } }
+  return ch;
+}
+function claimQuest(s,i,now){
+  const q=s.quests&&s.quests.list[i]; if(!q||q.claimed||!questDone(q)) return null;
+  q.claimed=true; const rw=QUEST_REWARD[i]; s.free+=rw.free; s.questsDone=(s.questsDone||0)+1;
+  let bonus=false; if(!s.quests.bonus && s.quests.list.every(x=>x.claimed)){ s.quests.bonus=true; bonus=true; if(!(s.boost&&s.boost.until>now&&s.boost.mult>=2)) s.boost={mult:2,until:now+600000}; }
+  return {xp:rw.xp, free:rw.free, bonus};
+}
+
+/* ---------- Collection rewards: find every item of a rarity -> +2% luck, a profile picture and a banner ---------- */
+const COLL_TIER_LUCK=0.02;
+function collTierCount(s,t){ const list=BY_TIER[t]; return {have:list.filter(i=>s.found[i.id]).length, all:list.length}; }
+function checkCollTiers(s){
+  if(!FEATURES.u13) return []; s.collTiers=s.collTiers||[]; const got=[];
+  for(let t=0;t<TIERS.length;t++){ if(s.collTiers.includes(t)) continue; const c=collTierCount(s,t); if(c.all>0 && c.have>=c.all){ s.collTiers.push(t); got.push(t); } }
+  return got;
+}
+
+/* ---------- More titles ---------- */
+const TITLES2=[
+  ["Lucky Beginner",s=>s.stats.spins>=100],["Spin Addict",s=>s.stats.spins>=10000],["Spin Machine",s=>s.stats.spins>=100000],
+  ["Millionaire",s=>s.stats.earned>=1e6],["Billionaire",s=>s.stats.earned>=1e9],["Trillionaire",s=>s.stats.earned>=1e12],["Too Rich",s=>s.stats.earned>=1e30],
+  ["Level 10",s=>xpLevel(s.xp).level>=10],["Level 25",s=>xpLevel(s.xp).level>=25],["Level 50",s=>xpLevel(s.xp).level>=50],["Level 100",s=>xpLevel(s.xp).level>=100],
+  ["Mutant",s=>Object.keys(s.mutFound||{}).length>=1],["Mad Scientist",s=>Object.keys(s.mutFound||{}).length>=15],["Mutation Master",s=>Object.keys(s.mutFound||{}).length>=40],
+  ["Quest Starter",s=>(s.questsDone||0)>=3],["Quest Hero",s=>(s.questsDone||0)>=30],["Quest Legend",s=>(s.questsDone||0)>=150],
+  ["Collector",s=>(s.collTiers||[]).length>=1],["Super Collector",s=>(s.collTiers||[]).length>=10],["Museum Owner",s=>(s.collTiers||[]).length>=25],
+  ["Holy Hunter",s=>s.stats.best>=11],["ABTINIUM Hunter",s=>s.stats.best>=16],["Ibski Hunter",s=>s.stats.best>=22],["MIESKOOOOO Finder",s=>s.stats.best>=27],
+  ["Soda Lover",s=>(s.sodasDrunk||0)>=10],["Pet Lover",s=>Object.keys(s.pets||{}).length>=10],["Machine Hoarder",s=>s.unlocked.length>=100],
+  ["Christmas Spirit",s=>ITEMS.some(i=>i.xmas&&s.found[i.id])],["Santa's Helper",s=>ITEMS.filter(i=>i.xmas).every(i=>s.found[i.id])],
+];
+function checkTitles(s){ if(!FEATURES.u13) return []; const got=[]; for(const [n,test] of TITLES2){ if(!s.titles.includes(n) && test(s)){ s.titles.push(n); got.push(n); } } return got; }
+
+/* ---------- Christmas event: a free machine, Common to Ibski, with December-only items ---------- */
+const XMAS_FROM=Date.UTC(2026,11,18,16,0,0), XMAS_TO=Date.UTC(2026,11,31,23,0,0);   // Dec 18 17:00 to Jan 1 00:00, Stockholm time
+const XMAS_ITEMS=ITEMS.filter(i=>i.xmas), XMAS_MAX=22, XMAS_LUCK=25, XMAS_GAP=1200;
+const xmasLive=now=> now>=XMAS_FROM && now<XMAS_TO;
+function xmasDist(s,now){ const d=tierDist(XMAS_LUCK*luckBonus(s,now)); let z=0; for(let t=0;t<=XMAS_MAX;t++) z+=d[t]; return d.map((p,t)=>t<=XMAS_MAX?p/z:0); }
+function xmasSpin(s,now){
+  if(!FEATURES.u13 || !xmasLive(now)) return {ok:false,reason:"closed"};
+  if(now-(s.xmasLast||0)<XMAS_GAP) return {ok:false,reason:"wait"};
+  s.xmasLast=now; const dist=xmasDist(s,now), t=pickTier(dist,0);
+  const xs=XMAS_ITEMS.filter(i=>i.t===t);
+  const it = xs.length && rand()<0.45 ? xs[Math.floor(rand()*xs.length)] : pickItem(t);
+  s.stats.spins++; s.xmasSpins=(s.xmasSpins||0)+1; addItem(s,it.id,now); const mut=rollMutation(s,it.id); questSpin(s,it,mut,false);
+  return {ok:true,item:it,tier:t,mut,dist};
 }
 
 /* collection rewards */
@@ -520,7 +646,7 @@ function checkAch(s){
 /* ---------- trading escrow (items you offer leave your inventory until the trade ends) ---------- */
 function escrowStart(s,tid){ if(s.escrow && s.escrow.tid!==tid) return false; if(!s.escrow) s.escrow={tid,items:{},money:0}; return true; }
 function escrowAdd(s,id,q){
-  const k=String(id), e=s.inv[k]; if(!s.escrow||!e||e.lock||e.q<q||q<=0) return false;
+  const k=String(id), e=s.inv[k]; if(!s.escrow||!e||e.lock||e.q-mutSum(e)<q||q<=0) return false;   // mutated items can't be traded
   e.q-=q; if(e.q<=0) delete s.inv[k];
   s.escrow.items[k]=(s.escrow.items[k]||0)+q; return true;
 }
@@ -662,6 +788,8 @@ return {TIERS,ITEMS,BY_TIER,MACHINES,ACH,DAILY,COLL_MILESTONES,PITY_SPINS,tierDi
   FEATURES,setFeatures,maxRollTier,machineOpen,rbLuck,rbMoney,
   WIPE,wipeIfOld,
   xpNeed,xpLevel,xpTotalFor,LEVEL_UNLOCKS,unlockLevel,isUnlocked,fixLevels,addXp,
+  MUTATIONS,MUT_CHANCE,mutSum,mutTrim,mutOdds,rollMutation,QUEST_KINDS,QUEST_REWARD,questsFor,questText,questDone,questEvent,claimQuest,fmtShort,
+  COLL_TIER_LUCK,collTierCount,checkCollTiers,TITLES2,checkTitles,XMAS_FROM,XMAS_TO,XMAS_ITEMS,XMAS_MAX,XMAS_GAP,xmasLive,xmasDist,xmasSpin,
   SODAS,SHOP_EVERY,shopWindow,shopStock,sodaPrice,shopBought,buySoda,drinkSoda,sodaMult,
   PETS,PET_UNLOCK,PET_SPIN,PET_SLOTS,TURBO_COST,TURBO2_COST,TURBO_COSTS,TURBO_MAX,turboRefund,turboLv,turboBatch,buyTurbo2,maxSpeed,TRADE_COOLDOWN,petLuck,petMoney,unlockPets,petDist,spinPet,equipPet,unequipPet,sellPet,buyTurbo,unlockCrafter,craft,craftable,CRAFTER_UNLOCK,CRAFT_COST,NEW_SHAPES};
 })();
